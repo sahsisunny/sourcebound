@@ -18,14 +18,14 @@ coverage/
 *.key
 
 # Local data (uploads, database volumes, test documents with real content)
-uploads/
-storage/
-pgdata/
-.data/
-fixtures-private/
+/uploads/
+/storage/
+/pgdata/
+/.data/
+/fixtures-private/
 
 # Logs
-logs/
+/logs/
 *.log
 npm-debug.log*
 pnpm-debug.log*

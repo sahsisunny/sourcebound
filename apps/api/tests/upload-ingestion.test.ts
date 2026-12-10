@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import type pg from 'pg';
-import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { parsePdfBuffer, PdfParseError } from '../src/ingestion/pdfParser.js';
