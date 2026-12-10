@@ -1,8 +1,19 @@
 "use client";
 
 import {
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Loader2,
+  MoreVertical,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
   type ChangeEvent,
   type DragEvent,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -10,179 +21,226 @@ import {
 } from "react";
 import {
   ApiError,
-  type DocumentItem,
   deleteDocument,
+  type DocumentItem,
   listDocuments,
   retryDocument,
   uploadDocument,
   uploadNewVersion,
 } from "../lib/api";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { useToast } from "./ToastProvider";
 
-export interface DocumentLibraryProps {
+interface DocumentLibraryProps {
   onReadyCountChange?: (count: number) => void;
+  onDocumentsChange?: (docs: DocumentItem[]) => void;
   onDocumentDeleted?: () => void;
 }
 
+interface DuplicateConflictState {
+  file: File;
+  existingDocumentId?: string;
+}
+
 const POLL_INTERVAL_MS = 1500;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-const STATUS_BADGE_STYLES: Record<
-  DocumentItem["status"],
-  { label: string; className: string }
-> = {
-  processing: {
-    label: "Processing",
-    className: "bg-amber-50 text-amber-800 border-amber-200",
-  },
-  ready: {
-    label: "Ready",
-    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  },
-  failed: {
-    label: "Failed",
-    className: "bg-red-50 text-red-800 border-red-200",
-  },
-};
+function isDocumentPolling(doc: DocumentItem): boolean {
+  return (
+    doc.status === "processing" ||
+    doc.latestStatus === "processing" ||
+    doc.isUpdating === true
+  );
+}
 
-/**
- * Displays the user's document library, PDF upload dropzone, and ingestion status.
- */
 export function DocumentLibrary({
   onReadyCountChange,
+  onDocumentsChange,
   onDocumentDeleted,
 }: DocumentLibraryProps) {
   const fileInputId = useId();
-  const versionFileInputId = useId();
-  const deleteDialogTitleId = useId();
-  const deleteDialogDescId = useId();
+  const versionInputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const versionFileInputRef = useRef<HTMLInputElement | null>(null);
   const versionTargetDocIdRef = useRef<string | null>(null);
+  const prevReadyIdsRef = useRef<Set<string>>(new Set());
+  const { addToast } = useToast();
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadingVersionId, setUploadingVersionId] = useState<string | null>(
     null,
   );
   const [retryingId, setRetryingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<DocumentItem | null>(
     null,
   );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicateConflict, setDuplicateConflict] =
+    useState<DuplicateConflictState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [duplicateConflict, setDuplicateConflict] = useState<{
-    file: File;
-    existingDocumentId?: string;
-  } | null>(null);
+
+  const loadDocuments = useCallback(async () => {
+    try {
+      const items = await listDocuments();
+      setDocuments(items);
+
+      for (const doc of items) {
+        if (doc.status === "ready" && !prevReadyIdsRef.current.has(doc.id)) {
+          if (prevReadyIdsRef.current.size > 0 || items.length > 0) {
+            // Only toast transitions after initial load
+          }
+          prevReadyIdsRef.current.add(doc.id);
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to load documents. Please refresh and try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!confirmDeleteDoc && !duplicateConflict) {
-      return;
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") {
-        return;
-      }
-      if (confirmDeleteDoc && deletingId === null) {
-        setConfirmDeleteDoc(null);
-      } else if (duplicateConflict && !uploading) {
-        setDuplicateConflict(null);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [confirmDeleteDoc, deletingId, duplicateConflict, uploading]);
+    void loadDocuments();
+  }, [loadDocuments]);
 
   useEffect(() => {
     const readyCount = documents.filter((doc) => doc.status === "ready").length;
     onReadyCountChange?.(readyCount);
-  }, [documents, onReadyCountChange]);
+    onDocumentsChange?.(documents);
+  }, [documents, onReadyCountChange, onDocumentsChange]);
 
-  useEffect(() => {
-    let active = true;
-
-    listDocuments()
-      .then((docs) => {
-        if (active) {
-          setDocuments(docs);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load documents.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const hasProcessing = documents.some(
-    (doc) =>
-      Boolean(doc.isUpdating) ||
-      doc.status === "processing" ||
-      doc.latestStatus === "processing",
-  );
+  const hasProcessing = documents.some(isDocumentPolling);
 
   useEffect(() => {
     if (!hasProcessing) {
       return;
     }
 
-    let active = true;
-    let inFlight = false;
-
-    const intervalId = setInterval(() => {
-      if (inFlight) {
-        return;
-      }
-      inFlight = true;
-      listDocuments()
-        .then((docs) => {
-          if (active) {
-            setDocuments(docs);
-          }
+    const timer = setInterval(() => {
+      void listDocuments()
+        .then((items) => {
+          setDocuments((prev) => {
+            const prevMap = new Map(prev.map((d) => [d.id, d]));
+            for (const item of items) {
+              const old = prevMap.get(item.id);
+              if (
+                old &&
+                (old.status === "processing" || old.isUpdating) &&
+                item.status === "ready" &&
+                !item.isUpdating
+              ) {
+                addToast(`"${item.displayName}" is ready.`, "success");
+              }
+            }
+            return items;
+          });
         })
         .catch(() => {
-          // Keep polling on transient failures while processing.
-        })
-        .finally(() => {
-          inFlight = false;
+          // Keep polling on transient failures.
         });
     }, POLL_INTERVAL_MS);
 
-    return () => {
-      active = false;
-      clearInterval(intervalId);
+    return () => clearInterval(timer);
+  }, [hasProcessing, addToast]);
+
+  useEffect(() => {
+    if (!openMenuId) {
+      return;
+    }
+    const handleDocClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-doc-menu]")) {
+        setOpenMenuId(null);
+      }
     };
-  }, [hasProcessing]);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenMenuId(null);
+      }
+    };
+    window.addEventListener("click", handleDocClick);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("click", handleDocClick);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [openMenuId]);
+
+  useEffect(() => {
+    if (!duplicateConflict) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !uploading) {
+        setDuplicateConflict(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [duplicateConflict, uploading]);
+
+  function validateClientPdf(file: File): string | null {
+    if (file.size === 0) {
+      return "This file is empty. Please choose a valid PDF.";
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return "File exceeds the 25 MB upload limit.";
+    }
+    if (
+      file.type &&
+      file.type !== "application/pdf" &&
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
+      return "Only PDF files are supported.";
+    }
+    return null;
+  }
 
   async function handleUploadFile(file: File, mode?: "replace" | "keep_both") {
     setError(null);
     setDuplicateConflict(null);
+
+    const validationError = validateClientPdf(file);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setUploading(true);
+    setUploadProgress(25);
 
     try {
-      const created = await uploadDocument(file, mode);
+      const progressTimer = setInterval(() => {
+        setUploadProgress((p) => (p !== null && p < 85 ? p + 15 : p));
+      }, 150);
+
+      let created: DocumentItem;
+      try {
+        created = await uploadDocument(file, mode);
+      } finally {
+        clearInterval(progressTimer);
+      }
+
+      setUploadProgress(100);
       setDocuments((prev) => [
         created,
         ...prev.filter((doc) => doc.id !== created.id),
       ]);
+      addToast(
+        mode === "replace"
+          ? `Uploading new version of "${created.displayName}".`
+          : `Uploaded "${created.displayName}".`,
+        "info",
+      );
     } catch (err: unknown) {
       if (
         err instanceof ApiError &&
@@ -201,24 +259,32 @@ export function DocumentLibrary({
       }
     } finally {
       setUploading(false);
+      setTimeout(() => setUploadProgress(null), 300);
     }
   }
 
   async function handleUploadNewVersion(documentId: string, file: File) {
     setError(null);
     setDuplicateConflict(null);
-    setUploadingVersionId(documentId);
 
+    const validationError = validateClientPdf(file);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setUploadingVersionId(documentId);
     try {
       const updated = await uploadNewVersion(documentId, file);
       setDocuments((prev) =>
         prev.map((doc) => (doc.id === updated.id ? updated : doc)),
       );
+      addToast(`Updating "${updated.displayName}"…`, "info");
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Unable to upload new version. Please try again.");
+        setError("Unable to upload a new version. Please try again.");
       }
     } finally {
       setUploadingVersionId(null);
@@ -236,9 +302,9 @@ export function DocumentLibrary({
 
   function handleVersionFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    event.target.value = "";
     const targetDocId = versionTargetDocIdRef.current;
     versionTargetDocIdRef.current = null;
+    event.target.value = "";
     if (!file || !targetDocId) {
       return;
     }
@@ -247,9 +313,7 @@ export function DocumentLibrary({
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
-    if (!uploading) {
-      setIsDragging(true);
-    }
+    setIsDragging(true);
   }
 
   function handleDragLeave(event: DragEvent<HTMLDivElement>) {
@@ -260,9 +324,6 @@ export function DocumentLibrary({
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
-    if (uploading) {
-      return;
-    }
     const file = event.dataTransfer.files?.[0];
     if (!file) {
       return;
@@ -270,14 +331,14 @@ export function DocumentLibrary({
     void handleUploadFile(file);
   }
 
-  async function handleRetry(id: string) {
+  async function handleRetry(documentId: string) {
     setError(null);
-    setRetryingId(id);
-
+    setOpenMenuId(null);
+    setRetryingId(documentId);
     try {
-      await retryDocument(id);
-      const updated = await listDocuments();
-      setDocuments(updated);
+      await retryDocument(documentId);
+      await loadDocuments();
+      addToast("Re-queued document for processing.", "info");
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -293,17 +354,15 @@ export function DocumentLibrary({
     if (!confirmDeleteDoc) {
       return;
     }
-
     const target = confirmDeleteDoc;
     setError(null);
     setDeletingId(target.id);
-
     try {
       await deleteDocument(target.id);
-      const updated = await listDocuments();
-      setDocuments(updated);
       setConfirmDeleteDoc(null);
+      await loadDocuments();
       onDocumentDeleted?.();
+      addToast(`Deleted "${target.displayName}" permanently.`, "success");
     } catch (err: unknown) {
       setConfirmDeleteDoc(null);
       if (err instanceof ApiError) {
@@ -317,27 +376,30 @@ export function DocumentLibrary({
   }
 
   return (
-    <section aria-labelledby="document-library-heading" className="space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1
-          id="document-library-heading"
-          className="text-xl font-semibold tracking-tight text-stone-900"
+    <section
+      aria-labelledby="library-heading"
+      className="flex h-full flex-col gap-4"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2
+          id="library-heading"
+          className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
         >
           Documents
-        </h1>
-        <p className="text-xs text-stone-500">
-          PDF files only · Max 25 MB · Max 300 pages
-        </p>
+        </h2>
+        <span className="text-[11px] text-[var(--text-muted)]">
+          PDF · 25 MB · 300p
+        </span>
       </div>
 
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`rounded-lg border border-dashed p-6 text-center transition-colors ${
+        className={`rounded-xl border border-dashed p-4 text-center transition-colors duration-150 ${
           isDragging
-            ? "border-stone-900 bg-stone-100"
-            : "border-stone-300 bg-white"
+            ? "border-[var(--accent)] bg-[var(--accent-soft)]/40"
+            : "border-[var(--border-strong)] bg-[var(--bg-subtle)]/60"
         }`}
       >
         <label htmlFor={fileInputId} className="sr-only">
@@ -353,43 +415,70 @@ export function DocumentLibrary({
           className="sr-only"
         />
 
-        <p className="text-sm text-stone-700">
-          Drag and drop a PDF here, or choose a file from your computer.
+        <p className="text-xs font-medium text-[var(--text-primary)]">
+          Drop a PDF here, or upload from your device
         </p>
-        <p className="mt-1 text-xs text-stone-500">
+        <p className="mt-1 text-[11px] text-[var(--text-muted)]">
           PDF files only · Max 25 MB · Max 300 pages
         </p>
 
-        <div className="mt-4">
+        <div className="mt-3">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {uploading ? "Uploading…" : "Upload PDF"}
+            {uploading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Uploading…
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Upload PDF
+              </>
+            )}
           </button>
         </div>
+
+        {uploadProgress !== null ? (
+          <div
+            role="progressbar"
+            aria-valuenow={uploadProgress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Upload progress"
+            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]"
+          >
+            <div
+              className="h-full bg-[var(--accent)] transition-all duration-150"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {duplicateConflict ? (
         <div
           role="alertdialog"
           aria-label="Duplicate document name"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+          className="space-y-3 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs text-[var(--text-primary)]"
         >
-          <p className="min-w-0 flex-1">
-            A document named &apos;{duplicateConflict.file.name}&apos; already
-            exists. Replace it with a new version, or keep both?
+          <p className="leading-relaxed">
+            A document named{" "}
+            <span className="font-semibold">{duplicateConflict.file.name}</span>{" "}
+            already exists. Replace it with a new version, or keep both?
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={uploading}
               onClick={() =>
                 void handleUploadFile(duplicateConflict.file, "replace")
               }
-              className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
             >
               Replace existing
             </button>
@@ -399,7 +488,7 @@ export function DocumentLibrary({
               onClick={() =>
                 void handleUploadFile(duplicateConflict.file, "keep_both")
               }
-              className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
             >
               Keep both
             </button>
@@ -407,7 +496,7 @@ export function DocumentLibrary({
               type="button"
               disabled={uploading}
               onClick={() => setDuplicateConflict(null)}
-              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-amber-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
             >
               Cancel
             </button>
@@ -415,178 +504,267 @@ export function DocumentLibrary({
         </div>
       ) : null}
 
-      <label htmlFor={versionFileInputId} className="sr-only">
-        Choose a PDF file to upload as a new version
-      </label>
-      <input
-        id={versionFileInputId}
-        ref={versionFileInputRef}
-        type="file"
-        accept=".pdf,application/pdf"
-        disabled={uploadingVersionId !== null}
-        onChange={handleVersionFileChange}
-        className="sr-only"
-      />
-
       {error ? (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="flex items-start gap-2 rounded-lg border border-red-300/60 bg-red-500/10 p-3 text-xs text-[var(--status-danger)]"
         >
-          {error}
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadDocuments()}
+            className="font-medium underline underline-offset-2"
+          >
+            Retry
+          </button>
         </div>
       ) : null}
 
-      {loading ? (
-        <p className="text-sm text-stone-500">Loading documents…</p>
-      ) : documents.length === 0 ? (
-        <div className="rounded-lg border border-stone-200 bg-white p-8 text-center">
-          <p className="text-sm text-stone-600">
-            No documents yet. Upload a PDF above to get started.
-          </p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-          {documents.map((doc) => {
-            const badge = STATUS_BADGE_STYLES[doc.status];
-            return (
-              <li key={doc.id} className="px-4 py-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium text-stone-900">
-                        {doc.displayName}
-                      </span>
-                      <span className="text-xs text-stone-500">
-                        v{doc.versionNumber}
-                      </span>
+      <input
+        id={versionInputId}
+        ref={versionFileInputRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        onChange={handleVersionFileChange}
+        aria-label="Choose a PDF file for the new version"
+        className="sr-only"
+      />
+
+      <div className="flex-1 overflow-y-auto" aria-live="polite">
+        {loading ? (
+          <div className="space-y-2.5" aria-label="Loading documents">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-16 animate-pulse rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]"
+              />
+            ))}
+          </div>
+        ) : documents.length === 0 ? (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-6 text-center">
+            <FileText
+              className="mx-auto h-6 w-6 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+              No documents yet. Upload a PDF above to get started.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {documents.map((doc) => {
+              const displayVersion =
+                doc.activeVersionNumber ?? doc.versionNumber;
+              const isUpdating =
+                doc.isUpdating === true ||
+                (doc.latestStatus === "processing" &&
+                  doc.activeVersionNumber != null);
+              const latestFailedWhileActive =
+                doc.latestStatus === "failed" &&
+                doc.activeVersionNumber != null &&
+                doc.status === "ready";
+              const isMenuOpen = openMenuId === doc.id;
+
+              return (
+                <li
+                  key={doc.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors duration-150 hover:border-[var(--border-strong)]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <FileText
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p
+                          title={doc.displayName}
+                          className="truncate text-xs font-medium text-[var(--text-primary)]"
+                        >
+                          {doc.displayName}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                          <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono">
+                            v{displayVersion}
+                          </span>
+                          {doc.pageCount !== null ? (
+                            <span>
+                              {doc.pageCount}{" "}
+                              {doc.pageCount === 1 ? "page" : "pages"}
+                            </span>
+                          ) : null}
+                          <StatusBadge
+                            status={doc.status}
+                            isUpdating={isUpdating}
+                          />
+                        </div>
+                      </div>
                     </div>
 
-                    {doc.status === "ready" && doc.pageCount !== null ? (
-                      <p className="mt-0.5 text-xs text-stone-500">
-                        {doc.pageCount}{" "}
-                        {doc.pageCount === 1 ? "page" : "pages"}
-                      </p>
-                    ) : null}
-
-                    {doc.latestStatus === "failed" &&
-                    doc.activeVersionNumber != null ? (
-                      <p className="mt-1 text-xs text-red-700">
-                        Latest version failed:{" "}
-                        {doc.failureReason ?? "Document processing failed."}{" "}
-                        (keeping v{doc.activeVersionNumber} active)
-                      </p>
-                    ) : doc.status === "failed" ? (
-                      <p className="mt-1 text-xs text-red-700">
-                        {doc.failureReason ?? "Document processing failed."}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {doc.isUpdating ? (
-                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                        Updating
-                      </span>
-                    ) : null}
-
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
-                    >
-                      {badge.label}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        versionTargetDocIdRef.current = doc.id;
-                        versionFileInputRef.current?.click();
-                      }}
-                      disabled={
-                        uploading ||
-                        uploadingVersionId === doc.id ||
-                        Boolean(doc.isUpdating) ||
-                        doc.status === "processing" ||
-                        doc.latestStatus === "processing"
-                      }
-                      className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {uploadingVersionId === doc.id
-                        ? "Uploading…"
-                        : "Upload new version"}
-                    </button>
-
-                    {doc.status === "failed" ? (
+                    <div className="relative shrink-0" data-doc-menu>
                       <button
                         type="button"
-                        onClick={() => void handleRetry(doc.id)}
-                        disabled={retryingId === doc.id || deletingId === doc.id}
-                        className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+                        aria-label={`Actions for ${doc.displayName}`}
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        onClick={() =>
+                          setOpenMenuId((prev) =>
+                            prev === doc.id ? null : doc.id,
+                          )
+                        }
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                       >
-                        {retryingId === doc.id ? "Retrying…" : "Retry"}
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
                       </button>
-                    ) : null}
 
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteDoc(doc)}
-                      disabled={deletingId === doc.id}
-                      className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      Delete
-                    </button>
+                      {isMenuOpen ? (
+                        <div
+                          role="menu"
+                          className="absolute right-0 z-20 mt-1 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={
+                              uploadingVersionId === doc.id ||
+                              isDocumentPolling(doc)
+                            }
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              versionTargetDocIdRef.current = doc.id;
+                              versionFileInputRef.current?.click();
+                            }}
+                            className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                            {uploadingVersionId === doc.id
+                              ? "Uploading…"
+                              : "Upload new version"}
+                          </button>
+
+                          {doc.status === "failed" ||
+                          latestFailedWhileActive ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={retryingId === doc.id}
+                              onClick={() => void handleRetry(doc.id)}
+                              className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              {retryingId === doc.id ? "Retrying…" : "Retry"}
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={deletingId === doc.id}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setConfirmDeleteDoc(doc);
+                            }}
+                            className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--status-danger)] hover:bg-red-500/10 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Delete
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
 
-      {confirmDeleteDoc ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={deleteDialogTitleId}
-            aria-describedby={deleteDialogDescId}
-            className="w-full max-w-md rounded-lg border border-stone-200 bg-white p-6 shadow-lg"
-          >
-            <h2
-              id={deleteDialogTitleId}
-              className="text-base font-semibold text-stone-900"
-            >
-              Delete document
-            </h2>
-            <p
-              id={deleteDialogDescId}
-              className="mt-2 text-sm text-stone-600"
-            >
-              Delete &apos;{confirmDeleteDoc.displayName}&apos;? This is
-              permanent and will remove the file, all versions, and any chat
-              answers citing it.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteDoc(null)}
-                disabled={deletingId !== null}
-                className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmDelete()}
-                disabled={deletingId !== null}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingId !== null ? "Deleting…" : "Delete permanently"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+                  {doc.status === "failed" && doc.failureReason ? (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-red-300/50 bg-red-500/10 px-2.5 py-2 text-[11px] text-[var(--status-danger)]">
+                      <span>{doc.failureReason}</span>
+                      <button
+                        type="button"
+                        disabled={retryingId === doc.id}
+                        onClick={() => void handleRetry(doc.id)}
+                        className="shrink-0 font-medium underline underline-offset-2"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {latestFailedWhileActive && doc.failureReason ? (
+                    <p className="mt-2 rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-[var(--status-warn)]">
+                      Latest version failed: {doc.failureReason} (keeping v
+                      {doc.activeVersionNumber} active)
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmDeleteDoc !== null}
+        title="Delete document"
+        description={
+          confirmDeleteDoc ? (
+            <>
+              Delete{" "}
+              <span className="font-semibold text-[var(--text-primary)]">
+                &apos;{confirmDeleteDoc.displayName}&apos;
+              </span>
+              ? This is permanent and will remove the file, all versions, and
+              any chat answers citing it.
+            </>
+          ) : null
+        }
+        confirmLabel={deletingId !== null ? "Deleting…" : "Delete permanently"}
+        destructive
+        busy={deletingId !== null}
+        onCancel={() => setConfirmDeleteDoc(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </section>
+  );
+}
+
+function StatusBadge({
+  status,
+  isUpdating,
+}: {
+  status: DocumentItem["status"];
+  isUpdating: boolean;
+}) {
+  if (isUpdating) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        Updating
+      </span>
+    );
+  }
+  if (status === "processing") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        Processing
+      </span>
+    );
+  }
+  if (status === "ready") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-ready)]">
+        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+        Ready
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-danger)]">
+      <AlertCircle className="h-3 w-3" aria-hidden="true" />
+      Failed
+    </span>
   );
 }

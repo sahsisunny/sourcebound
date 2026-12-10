@@ -47,7 +47,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded bg-stone-100 px-1 py-0.5 font-mono text-[0.85em] text-stone-800"
+          className="rounded bg-[var(--bg-subtle)] px-1 py-0.5 font-mono text-[0.85em] text-[var(--text-primary)]"
         >
           {codeText}
         </code>,
@@ -57,7 +57,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <span
           key={key}
-          className="inline-block rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600"
+          className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]"
         >
           {alt.length > 0 ? `[Image blocked: ${alt}]` : "[Image blocked]"}
         </span>,
@@ -72,7 +72,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-stone-900 underline decoration-stone-400 underline-offset-2 hover:decoration-stone-700"
+            className="font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
           >
             {label}
           </a>,
@@ -83,7 +83,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     } else if (fullMatch.startsWith("**") && fullMatch.endsWith("**")) {
       const inner = match[6] ?? "";
       nodes.push(
-        <strong key={key} className="font-semibold text-stone-900">
+        <strong key={key} className="font-semibold text-[var(--text-primary)]">
           {renderInline(inner, `${key}-b`)}
         </strong>,
       );
@@ -171,25 +171,25 @@ function renderHeading(level: number, text: string, key: string): ReactNode {
   switch (level) {
     case 1:
       return (
-        <h1 key={key} className="text-base font-semibold text-stone-900">
+        <h1 key={key} className="text-base font-semibold text-[var(--text-primary)]">
           {inline}
         </h1>
       );
     case 2:
       return (
-        <h2 key={key} className="text-sm font-semibold text-stone-900">
+        <h2 key={key} className="text-sm font-semibold text-[var(--text-primary)]">
           {inline}
         </h2>
       );
     case 3:
       return (
-        <h3 key={key} className="text-sm font-semibold text-stone-800">
+        <h3 key={key} className="text-sm font-semibold text-[var(--text-primary)]">
           {inline}
         </h3>
       );
     default:
       return (
-        <h4 key={key} className="text-sm font-medium text-stone-800">
+        <h4 key={key} className="text-sm font-medium text-[var(--text-primary)]">
           {inline}
         </h4>
       );
@@ -234,7 +234,7 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
       blocks.push(
         <pre
           key={key}
-          className="overflow-x-auto rounded-md border border-stone-200 bg-stone-50 p-3 font-mono text-xs text-stone-800"
+          className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 font-mono text-xs text-[var(--text-primary)]"
         >
           <code>{codeLines.join("\n")}</code>
         </pre>,
@@ -269,28 +269,28 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
       blocks.push(
         <div
           key={key}
-          className="overflow-x-auto rounded-md border border-stone-200"
+          className="overflow-x-auto rounded-md border border-[var(--border-subtle)]"
         >
           <table className="min-w-full border-collapse text-left text-xs">
-            <thead className="bg-stone-50">
+            <thead className="bg-[var(--bg-subtle)]">
               <tr>
                 {headerCells.map((cell, colIdx) => (
                   <th
                     key={`${key}-th-${colIdx}`}
-                    className="border-b border-stone-200 px-3 py-2 font-semibold text-stone-800"
+                    className="border-b border-[var(--border-subtle)] px-3 py-2 font-semibold text-[var(--text-primary)]"
                   >
                     {renderInline(cell, `${key}-th-${colIdx}`)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-200 bg-white">
+            <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
               {bodyRows.map((row, rowIdx) => (
                 <tr key={`${key}-tr-${rowIdx}`}>
                   {headerCells.map((_, colIdx) => (
                     <td
                       key={`${key}-td-${rowIdx}-${colIdx}`}
-                      className="px-3 py-2 text-stone-700"
+                      className="px-3 py-2 text-[var(--text-secondary)]"
                     >
                       {renderInline(
                         row[colIdx] ?? "",
@@ -319,7 +319,7 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
         i += 1;
       }
       blocks.push(
-        <ul key={key} className="list-disc space-y-1 pl-5 text-sm text-stone-800">
+        <ul key={key} className="list-disc space-y-1 pl-5 text-sm text-[var(--text-primary)]">
           {items.map((item, idx) => (
             <li key={`${key}-li-${idx}`}>
               {renderInline(item, `${key}-li-${idx}`)}
@@ -344,7 +344,7 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
       blocks.push(
         <ol
           key={key}
-          className="list-decimal space-y-1 pl-5 text-sm text-stone-800"
+          className="list-decimal space-y-1 pl-5 text-sm text-[var(--text-primary)]"
         >
           {items.map((item, idx) => (
             <li key={`${key}-oli-${idx}`}>
@@ -363,7 +363,7 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
       i += 1;
     }
     blocks.push(
-      <p key={key} className="text-sm leading-relaxed text-stone-800">
+      <p key={key} className="text-sm leading-relaxed text-[var(--text-primary)]">
         {paragraphLines.map((pLine, idx) => (
           <Fragment key={`${key}-p-${idx}`}>
             {idx > 0 ? " " : null}

@@ -1,0 +1,57 @@
+
+> @sourcebound/web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> lint
+> eslint apps/
+
+
+> @sourcebound/web@0.1.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/web
+
+ ✓ tests/page.test.ts (2 tests) 1ms
+ ✓ tests/api.test.ts (13 tests) 19ms
+ ✓ tests/safe-markdown.test.ts (4 tests) 7ms
+
+ Test Files  3 passed (3)
+      Tests  19 passed (19)
+   Start at  17:45:28
+   Duration  389ms (transform 122ms, setup 0ms, collect 199ms, tests 27ms, environment 0ms, prepare 257ms)
+
+
+> @sourcebound/web@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.3s
+   Linting and checking validity of types ...
+
+ ⚠ The Next.js plugin was not detected in your ESLint configuration. See https://nextjs.org/docs/app/api-reference/config/eslint#migrating-existing-config
+   Collecting page data ...
+   Generating static pages (0/6) ...
+   Generating static pages (1/6) 
+   Generating static pages (2/6) 
+   Generating static pages (4/6) 
+ ✓ Generating static pages (6/6)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    14.4 kB         126 kB
+├ ○ /_not-found                            991 B         104 kB
+├ ○ /login                                  3 kB         115 kB
+└ ○ /signup                               2.9 kB         115 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/18-68d7739dcfa59da4.js        46.6 kB
+  ├ chunks/87c73c54-24122e7b92478d00.js  54.2 kB
+  └ other shared chunks (total)          1.92 kB
+
+
+○  (Static)  prerendered as static content
+

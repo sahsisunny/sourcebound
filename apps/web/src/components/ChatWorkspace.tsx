@@ -1,7 +1,21 @@
 "use client";
 
 import {
+  AlertCircle,
+  BookOpen,
+  ChevronDown,
+  Clock,
+  FileSearch,
+  History,
+  Layers,
+  MessageSquarePlus,
+  Send,
+  Square,
+} from "lucide-react";
+import {
   type FormEvent,
+  type KeyboardEvent,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -12,150 +26,171 @@ import {
   type ChatMessage,
   type Citation,
   type ConversationSummary,
+  type DocumentItem,
   getConversation,
   listConversations,
   streamChat,
 } from "../lib/api";
 import { SafeMarkdown } from "./SafeMarkdown";
 
-const REFUSAL_MESSAGE = "I couldn't find this in your documents.";
-
-function formatPageRange(pageStart: number, pageEnd: number): string {
-  return pageStart === pageEnd ? `${pageStart}` : `${pageStart}-${pageEnd}`;
+interface ChatWorkspaceProps {
+  refreshKey?: number;
+  documents?: DocumentItem[];
+  selectedCitationId?: string | null;
+  onSelectCitation?: (citation: Citation, index: number) => void;
 }
 
-function isRefusalMessage(message: ChatMessage, isStreaming: boolean): boolean {
-  if (message.role !== "assistant" || isStreaming) {
-    return false;
-  }
-  return message.content.trim() === REFUSAL_MESSAGE;
-}
+const REFUSAL_TEXT = "I couldn't find this in your documents.";
 
 function isAbortError(err: unknown): boolean {
-  return (
-    (err instanceof DOMException && err.name === "AbortError") ||
-    (err instanceof Error && err.name === "AbortError")
-  );
+  return err instanceof DOMException && err.name === "AbortError";
 }
 
-export interface ChatWorkspaceProps {
-  refreshKey?: number;
+function formatShortPageRange(pageStart: number, pageEnd: number): string {
+  return pageStart === pageEnd ? `p.${pageStart}` : `p.${pageStart}-${pageEnd}`;
 }
 
-/**
- * Interactive chat workspace with streaming answers, stop control,
- * clickable citation chips, and a citation inspection panel.
- */
-export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
+function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${ms}ms`;
+  }
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function ChatWorkspace({
+  refreshKey,
+  documents = [],
+  selectedCitationId = null,
+  onSelectCitation,
+}: ChatWorkspaceProps) {
   const questionInputId = useId();
-  const conversationSelectId = useId();
+  const scopeSelectId = useId();
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const activeConversationIdRef = useRef<string | null>(null);
+  const userScrolledUpRef = useRef(false);
+  const streamStartRef = useRef<number>(0);
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
+  const [selectedDocId, setSelectedDocId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedCitation, setSelectedCitation] = useState<{
-    citation: Citation;
-    index: number;
-  } | null>(null);
 
-  activeConversationIdRef.current = activeConversationId;
+  const readyDocuments = documents.filter((d) => d.status === "ready");
+
+  const loadConversations = useCallback(async () => {
+    try {
+      const items = await listConversations();
+      setConversations(items);
+    } catch {
+      // Non-fatal if conversation history cannot load initially.
+    }
+  }, []);
 
   useEffect(() => {
-    if (!selectedCitation) {
+    void loadConversations();
+  }, [loadConversations]);
+
+  useEffect(() => {
+    if (refreshKey === undefined || refreshKey === 0) {
       return;
     }
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setSelectedCitation(null);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [selectedCitation]);
-
-  useEffect(() => {
-    let active = true;
-
-    listConversations()
-      .then(async (list) => {
-        if (!active) {
+    let cancelled = false;
+    void listConversations()
+      .then((items) => {
+        if (cancelled) {
           return;
         }
-        setConversations(list);
-
-        if (refreshKey === 0) {
-          return;
-        }
-
-        setSelectedCitation(null);
-        const currentId = activeConversationIdRef.current;
-        if (!currentId) {
-          return;
-        }
-
-        if (!list.some((conv) => conv.id === currentId)) {
+        setConversations(items);
+        if (
+          activeConversationId &&
+          !items.some((conv) => conv.id === activeConversationId)
+        ) {
           setActiveConversationId(null);
           setMessages([]);
           return;
         }
-
-        try {
-          const detail = await getConversation(currentId);
-          if (active) {
-            setMessages(detail.messages);
-          }
-        } catch {
-          if (active) {
-            setActiveConversationId(null);
-            setMessages([]);
-          }
+        if (activeConversationId) {
+          void getConversation(activeConversationId)
+            .then((detail) => {
+              if (!cancelled) {
+                setMessages(detail.messages);
+              }
+            })
+            .catch(() => {
+              if (!cancelled) {
+                setActiveConversationId(null);
+                setMessages([]);
+              }
+            });
         }
       })
       .catch(() => {
-        // Ignore initial conversation list errors if none exist yet.
+        // Non-fatal refresh failure.
       });
 
     return () => {
-      active = false;
+      cancelled = true;
+    };
+  }, [refreshKey, activeConversationId]);
+
+  useEffect(() => {
+    return () => {
       abortControllerRef.current?.abort();
     };
-  }, [refreshKey]);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || userScrolledUpRef.current) {
+      return;
+    }
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  function handleMessagesScroll() {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    userScrolledUpRef.current = distanceFromBottom > 64;
+  }
+
+  function resizeTextarea() {
+    const el = textareaRef.current;
+    if (!el) {
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }
 
   async function handleSelectConversation(id: string) {
     if (!id) {
-      setActiveConversationId(null);
-      setMessages([]);
-      setSelectedCitation(null);
-      setError(null);
+      handleNewChat();
       return;
     }
-
     setError(null);
-    setSelectedCitation(null);
     setLoadingConversation(true);
-
+    userScrolledUpRef.current = false;
     try {
       const detail = await getConversation(id);
       setActiveConversationId(detail.id);
       setMessages(detail.messages);
     } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to load conversation.",
-      );
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to load conversation.");
+      }
     } finally {
       setLoadingConversation(false);
     }
@@ -167,24 +202,26 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
     }
     setActiveConversationId(null);
     setMessages([]);
-    setSelectedCitation(null);
     setError(null);
+    userScrolledUpRef.current = false;
   }
 
   function handleStop() {
     abortControllerRef.current?.abort();
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitQuestion() {
     const trimmed = question.trim();
     if (!trimmed || streaming) {
       return;
     }
 
     setError(null);
-    setSelectedCitation(null);
     setQuestion("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    userScrolledUpRef.current = false;
 
     const now = new Date().toISOString();
     const userMessageId = `local-user-${Date.now()}`;
@@ -208,6 +245,7 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
 
     setMessages((prev) => [...prev, userMessage, assistantPlaceholder]);
     setStreaming(true);
+    streamStartRef.current = performance.now();
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -216,6 +254,7 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
       await streamChat({
         question: trimmed,
         conversationId: activeConversationId ?? undefined,
+        documentId: selectedDocId || undefined,
         signal: controller.signal,
         onToken: (token) => {
           setMessages((prev) =>
@@ -227,6 +266,9 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
           );
         },
         onDone: (payload) => {
+          const elapsedMs =
+            payload.durationMs ??
+            Math.max(1, Math.round(performance.now() - streamStartRef.current));
           setActiveConversationId(payload.conversationId);
           setMessages((prev) =>
             prev.map((msg) =>
@@ -236,6 +278,7 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
                     id: payload.messageId,
                     content: payload.answer ?? msg.content,
                     citations: payload.citations,
+                    durationMs: elapsedMs,
                   }
                 : msg,
             ),
@@ -252,10 +295,15 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
     } catch (err: unknown) {
       if (isAbortError(err) || controller.signal.aborted) {
         // Keep partial streamed response on user-initiated stop.
-      } else if (err instanceof ApiError) {
-        setError(err.message);
       } else {
-        setError("Unable to get an answer. Please try again.");
+        setMessages((prev) =>
+          prev.filter((msg) => msg.id !== assistantMessageId),
+        );
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError("Unable to get an answer. Please try again.");
+        }
       }
     } finally {
       setStreaming(false);
@@ -263,157 +311,262 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
     }
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submitQuestion();
+  }
+
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void submitQuestion();
+    }
+  }
+
   return (
     <section
-      aria-labelledby="chat-workspace-heading"
-      className="flex flex-col space-y-4"
+      aria-labelledby="chat-heading"
+      className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id="chat-workspace-heading"
-          className="text-xl font-semibold tracking-tight text-stone-900"
-        >
-          Ask your documents
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            <h2
+              id="chat-heading"
+              className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+            >
+              Research chat
+            </h2>
+          </div>
+
+          {readyDocuments.length > 0 ? (
+            <div className="relative flex items-center">
+              <label htmlFor={scopeSelectId} className="sr-only">
+                Document scope
+              </label>
+              <Layers
+                className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <select
+                id={scopeSelectId}
+                value={selectedDocId}
+                onChange={(e) => setSelectedDocId(e.target.value)}
+                disabled={streaming}
+                className="min-h-[36px] max-w-[200px] appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] py-1 pr-8 pl-8 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 disabled:opacity-60"
+              >
+                <option value="">All ready documents</option>
+                {readyDocuments.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.displayName}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+            </div>
+          ) : null}
+        </div>
 
         <div className="flex items-center gap-2">
           {conversations.length > 0 ? (
-            <>
-              <label htmlFor={conversationSelectId} className="sr-only">
-                Saved conversations
-              </label>
+            <div className="relative flex items-center">
+              <History
+                className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
               <select
-                id={conversationSelectId}
+                aria-label="Select conversation"
                 value={activeConversationId ?? ""}
-                onChange={(e) => void handleSelectConversation(e.target.value)}
-                disabled={streaming || loadingConversation}
-                className="max-w-[12rem] rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-700 focus:border-stone-900 focus:outline-none"
+                onChange={(event) =>
+                  void handleSelectConversation(event.target.value)
+                }
+                className="min-h-[36px] max-w-[180px] appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 pr-8 pl-8 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
               >
-                <option value="">New conversation</option>
+                <option value="">Current chat</option>
                 {conversations.map((conv) => (
                   <option key={conv.id} value={conv.id}>
                     {conv.title}
                   </option>
                 ))}
               </select>
-            </>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+            </div>
           ) : null}
-
           <button
             type="button"
             onClick={handleNewChat}
-            className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-2xs transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
+            <MessageSquarePlus
+              className="h-3.5 w-3.5 text-[var(--accent)]"
+              aria-hidden="true"
+            />
             New chat
           </button>
         </div>
       </div>
 
-      <div className="flex min-h-[24rem] flex-col justify-between rounded-lg border border-stone-200 bg-white">
-        <div
-          aria-live="polite"
-          className="flex-1 space-y-4 overflow-y-auto p-4"
-        >
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleMessagesScroll}
+        aria-live="polite"
+        className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+      >
+        <div className="mx-auto max-w-3xl space-y-5">
           {loadingConversation ? (
-            <p className="text-sm text-stone-500">Loading conversation…</p>
+            <div className="space-y-4" aria-label="Loading conversation">
+              <div className="ml-auto h-10 w-2/3 animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+              <div className="h-24 w-4/5 animate-pulse rounded-xl bg-[var(--bg-surface)]" />
+            </div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full min-h-[14rem] items-center justify-center text-center">
-              <p className="max-w-sm text-sm text-stone-500">
-                Ask a plain-language question about your uploaded PDFs. Every
-                answer is grounded in your documents and includes clickable
-                citations.
+            <div className="mx-auto my-10 max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center shadow-xs">
+              <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <BookOpen className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-3 text-sm font-semibold text-[var(--text-primary)]">
+                Ask a question grounded in your library
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                Every claim is backed by a clickable citation showing the exact
+                document, version, and page. If the answer isn&apos;t in your
+                PDFs, Sourcebound says so plainly.
               </p>
             </div>
           ) : (
-            messages.map((msg, msgIndex) => {
-              const isLast = msgIndex === messages.length - 1;
-              const isStreamingThis = streaming && isLast && msg.role === "assistant";
+            messages.map((msg, idx) => {
+              const isLastStreamingAssistant =
+                streaming &&
+                msg.role === "assistant" &&
+                idx === messages.length - 1;
+              const isRefusal =
+                msg.role === "assistant" && msg.content.trim() === REFUSAL_TEXT;
 
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-lg bg-stone-900 px-3.5 py-2.5 text-sm text-stone-50">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent)] px-4 py-2.5 text-sm leading-relaxed text-[var(--accent-fg)] shadow-xs">
                       {msg.content}
                     </div>
                   </div>
                 );
               }
 
-              const refusal = isRefusalMessage(msg, isStreamingThis);
+              if (isRefusal) {
+                return (
+                  <div key={msg.id} className="flex justify-start">
+                    <div className="max-w-[90%] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3.5">
+                      <div className="flex items-start gap-2.5">
+                        <FileSearch
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <p className="text-sm font-medium text-[var(--text-primary)]">
+                            {REFUSAL_TEXT}
+                          </p>
+                          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                            Try rephrasing your question or uploading the
+                            relevant PDF.
+                          </p>
+                          {typeof msg.durationMs === "number" ? (
+                            <p className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)]">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              <span>{formatDuration(msg.durationMs)}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div key={msg.id} className="flex justify-start">
-                  <div
-                    className={
-                      refusal
-                        ? "max-w-[92%] rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-500 italic"
-                        : "max-w-[92%] rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm text-stone-800"
-                    }
-                  >
-                    {msg.content.length > 0 ? (
-                      refusal ? (
-                        <div className="space-y-1">
-                          <p>{msg.content}</p>
-                          <p className="text-xs not-italic text-stone-400">
-                            Try rephrasing your question or uploading the relevant PDF.
-                          </p>
-                        </div>
-                      ) : (
+                  <div className="max-w-[92%] space-y-3 rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 shadow-xs">
+                    {msg.content ? (
+                      <div className="text-sm leading-relaxed text-[var(--text-primary)]">
                         <SafeMarkdown content={msg.content} />
-                      )
-                    ) : isStreamingThis ? (
-                      <p className="text-xs text-stone-400">Searching documents…</p>
-                    ) : null}
+                        {isLastStreamingAssistant ? (
+                          <span className="sb-caret" aria-hidden="true" />
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                        <span className="sb-caret" aria-hidden="true" />
+                        Searching your documents…
+                      </p>
+                    )}
 
-                    {msg.citations.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-100 pt-2.5">
-                        {msg.citations.map((citation, idx) => {
-                          const isSelected =
-                            selectedCitation?.citation.chunkId ===
-                              citation.chunkId &&
-                            selectedCitation.index === idx;
-                          return (
-                            <button
-                              key={`${msg.id}-${citation.chunkId}-${idx}`}
-                              type="button"
-                              onClick={() =>
-                                setSelectedCitation(
+                    {msg.citations.length > 0 ||
+                    typeof msg.durationMs === "number" ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {msg.citations.length > 0 ? (
+                            <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">
+                              Sources:
+                            </span>
+                          ) : null}
+                          {msg.citations.map((cit, citIndex) => {
+                            const isSelected =
+                              selectedCitationId === cit.chunkId;
+                            return (
+                              <button
+                                key={`${cit.chunkId}-${citIndex}`}
+                                type="button"
+                                title={cit.snippet.slice(0, 180)}
+                                onClick={() =>
+                                  onSelectCitation?.(cit, citIndex + 1)
+                                }
+                                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                                   isSelected
-                                    ? null
-                                    : { citation, index: idx },
-                                )
-                              }
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
-                                isSelected
-                                  ? "border-stone-900 bg-stone-900 text-stone-50"
-                                  : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-400 hover:bg-stone-100"
-                              }`}
-                            >
-                              <span>[{idx + 1}]</span>
-                              <span className="max-w-[10rem] truncate">
-                                {citation.documentName}
-                              </span>
-                              <span className="text-[11px] opacity-80">
-                                v{citation.versionNumber} p.
-                                {formatPageRange(
-                                  citation.pageStart,
-                                  citation.pageEnd,
-                                )}
-                              </span>
-                              {citation.superseded ? (
-                                <span
-                                  className={`rounded px-1 py-0.5 text-[10px] font-medium ${
-                                    isSelected
-                                      ? "bg-amber-400/20 text-amber-200"
-                                      : "bg-amber-100 text-amber-800"
-                                  }`}
-                                >
-                                  Superseded
+                                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                                }`}
+                              >
+                                <span className="font-mono font-semibold text-[var(--accent)]">
+                                  [{citIndex + 1}]
                                 </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
+                                <span className="max-w-[150px] truncate font-medium">
+                                  {cit.documentName}
+                                </span>
+                                <span className="font-mono text-[var(--text-secondary)]">
+                                  v{cit.versionNumber}
+                                </span>
+                                <span className="text-[var(--text-secondary)]">
+                                  {formatShortPageRange(
+                                    cit.pageStart,
+                                    cit.pageEnd,
+                                  )}
+                                </span>
+                                {cit.superseded ? (
+                                  <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-[var(--status-warn)]">
+                                    Superseded
+                                  </span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {typeof msg.durationMs === "number" ? (
+                          <span
+                            title="Response time"
+                            className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)]"
+                          >
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            <span>{formatDuration(msg.durationMs)}</span>
+                          </span>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
@@ -422,101 +575,68 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
             })
           )}
         </div>
+      </div>
 
-        {error ? (
+      {error ? (
+        <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
           <div
             role="alert"
-            className="mx-4 mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="flex items-center gap-2 rounded-lg border border-red-300/60 bg-red-500/10 px-3 py-2 text-xs text-[var(--status-danger)]"
           >
-            {error}
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="border-t border-stone-200 p-3"
-        >
+      <form
+        onSubmit={handleSubmit}
+        className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 sm:px-6"
+      >
+        <div className="mx-auto flex max-w-3xl items-end gap-2.5">
           <label htmlFor={questionInputId} className="sr-only">
             Ask a question about your documents
           </label>
-          <div className="flex items-center gap-2">
-            <input
-              id={questionInputId}
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a question about your documents…"
-              aria-label="Ask a question about your documents"
-              disabled={streaming}
-              className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none disabled:bg-stone-50"
-            />
-            {streaming ? (
-              <button
-                type="button"
-                onClick={handleStop}
-                className="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100"
-              >
-                Stop
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={question.trim().length === 0}
-                className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Send
-              </button>
-            )}
-          </div>
-        </form>
-      </div>
+          <textarea
+            id={questionInputId}
+            ref={textareaRef}
+            rows={1}
+            value={question}
+            onChange={(event) => {
+              setQuestion(event.target.value);
+              resizeTextarea();
+            }}
+            onKeyDown={handleTextareaKeyDown}
+            placeholder="Ask a question about your documents…"
+            aria-label="Ask a question about your documents"
+            disabled={streaming}
+            className="max-h-40 min-h-[44px] flex-1 resize-none rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25 disabled:opacity-60"
+          />
 
-      {selectedCitation ? (
-        <aside
-          aria-label="Citation details"
-          className="rounded-lg border border-stone-200 bg-stone-50 p-4"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center rounded bg-stone-900 px-1.5 py-0.5 text-xs font-medium text-stone-50">
-                  [{selectedCitation.index + 1}]
-                </span>
-                <span className="text-sm font-semibold text-stone-900">
-                  {selectedCitation.citation.documentName}
-                </span>
-                <span className="text-xs text-stone-600">
-                  v{selectedCitation.citation.versionNumber}
-                </span>
-                <span className="text-xs text-stone-600">
-                  {selectedCitation.citation.pageStart ===
-                  selectedCitation.citation.pageEnd
-                    ? `Page ${selectedCitation.citation.pageStart}`
-                    : `Pages ${selectedCitation.citation.pageStart}–${selectedCitation.citation.pageEnd}`}
-                </span>
-                {selectedCitation.citation.superseded ? (
-                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
-                    Superseded
-                  </span>
-                ) : null}
-              </div>
-            </div>
-
+          {streaming ? (
             <button
               type="button"
-              onClick={() => setSelectedCitation(null)}
-              aria-label="Close citation panel"
-              className="rounded px-2 py-0.5 text-xs font-medium text-stone-500 hover:bg-stone-200 hover:text-stone-800"
+              onClick={handleStop}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Close
+              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              Stop
             </button>
-          </div>
-
-          <blockquote className="mt-3 whitespace-pre-wrap rounded-md border border-stone-200 bg-white p-3 text-xs leading-relaxed text-stone-700">
-            {selectedCitation.citation.snippet}
-          </blockquote>
-        </aside>
-      ) : null}
+          ) : (
+            <button
+              type="submit"
+              disabled={!question.trim()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Send
+            </button>
+          )}
+        </div>
+        <p className="mx-auto mt-1.5 max-w-3xl text-[11px] text-[var(--text-muted)]">
+          Enter to send · Shift+Enter for new line
+        </p>
+      </form>
     </section>
   );
 }
