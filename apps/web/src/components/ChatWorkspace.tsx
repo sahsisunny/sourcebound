@@ -523,7 +523,8 @@ export function ChatWorkspace({
                               <button
                                 key={`${cit.chunkId}-${citIndex}`}
                                 type="button"
-                                title={cit.snippet.slice(0, 180)}
+                                title={`${cit.documentName} (v${cit.versionNumber}, ${formatShortPageRange(cit.pageStart, cit.pageEnd)}) — ${cit.snippet.slice(0, 160)}`}
+                                aria-label={`Source ${citIndex + 1}: ${cit.documentName}, version ${cit.versionNumber}, ${formatShortPageRange(cit.pageStart, cit.pageEnd)}`}
                                 onClick={() =>
                                   onSelectCitation?.(cit, citIndex + 1)
                                 }

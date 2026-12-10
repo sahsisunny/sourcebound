@@ -5,6 +5,7 @@ import {
   failIngestionJob,
   insertChunksAndMarkReady,
   markVersionFailed,
+  updateVersionProgress,
 } from '../db/repos/documentsRepo.js';
 import { chunkParsedPages } from '../ingestion/chunker.js';
 import { parsePdfBuffer, PdfParseError } from '../ingestion/pdfParser.js';
@@ -45,12 +46,14 @@ export async function processNextJob(
   });
 
   try {
+    await updateVersionProgress(deps.pool, job.userId, job.versionId, 10, 'parsing');
     const buffer = await deps.fileStore.readPdf(job.fileReference);
     const parsed = await parsePdfBuffer(buffer, {
       maxPages: deps.maxPages,
       timeoutMs: deps.parseTimeoutMs,
     });
 
+    await updateVersionProgress(deps.pool, job.userId, job.versionId, 35, 'chunking');
     const chunks = chunkParsedPages(parsed.pages);
     if (chunks.length === 0) {
       throw new PdfParseError(
@@ -59,10 +62,22 @@ export async function processNextJob(
       );
     }
 
+    await updateVersionProgress(deps.pool, job.userId, job.versionId, 45, 'embedding');
     const embeddings = await deps.embeddingProvider.embed(
       chunks.map((c) => c.text),
       'document',
+      async (completed, total) => {
+        const pct = 45 + Math.round((completed / Math.max(1, total)) * 45);
+        await updateVersionProgress(
+          deps.pool,
+          job.userId,
+          job.versionId,
+          pct,
+          'embedding',
+        );
+      },
     );
+    await updateVersionProgress(deps.pool, job.userId, job.versionId, 95, 'saving');
     const chunksWithEmbeddings = chunks.map((chunk, idx) => {
       const embedding = embeddings[idx];
       if (!embedding) {

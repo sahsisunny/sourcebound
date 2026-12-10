@@ -17,6 +17,8 @@ export interface DocumentItem {
   latestVersionNumber?: number;
   latestStatus?: "processing" | "ready" | "failed";
   isUpdating?: boolean;
+  progress?: number;
+  progressStage?: string | null;
 }
 
 export interface Citation {
@@ -36,6 +38,7 @@ export interface ChatMessage {
   content: string;
   citations: Citation[];
   createdAt: string;
+  durationMs?: number;
 }
 
 export interface ConversationSummary {
@@ -54,6 +57,7 @@ export interface StreamChatDonePayload {
   answer?: string;
   citations: Citation[];
   refused?: boolean;
+  durationMs?: number;
 }
 
 export interface StreamChatOptions {
@@ -68,6 +72,7 @@ export interface StreamChatOptions {
 export interface ApiErrorOptions {
   code?: string;
   existingDocumentId?: string;
+  identicalContent?: boolean;
 }
 
 /**
@@ -77,6 +82,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly existingDocumentId?: string;
+  readonly identicalContent?: boolean;
 
   constructor(status: number, message: string, options?: ApiErrorOptions) {
     super(message);
@@ -87,6 +93,9 @@ export class ApiError extends Error {
     }
     if (options?.existingDocumentId !== undefined) {
       this.existingDocumentId = options.existingDocumentId;
+    }
+    if (options?.identicalContent !== undefined) {
+      this.identicalContent = options.identicalContent;
     }
   }
 }
@@ -99,6 +108,7 @@ interface ParsedErrorPayload {
   message: string;
   code?: string;
   existingDocumentId?: string;
+  identicalContent?: boolean;
 }
 
 async function parseErrorPayload(
@@ -120,7 +130,11 @@ async function parseErrorPayload(
         typeof data.existingDocumentId === "string"
           ? data.existingDocumentId
           : undefined;
-      return { message, code, existingDocumentId };
+      const identicalContent =
+        typeof data.identicalContent === "boolean"
+          ? data.identicalContent
+          : undefined;
+      return { message, code, existingDocumentId, identicalContent };
     }
   } catch {
     // Ignore JSON parse failures on non-JSON error responses.
@@ -188,6 +202,13 @@ function extractDocumentItem(payload: unknown): DocumentItem {
       ...(typeof candidate.isUpdating === "boolean"
         ? { isUpdating: candidate.isUpdating }
         : {}),
+      ...(typeof candidate.progress === "number"
+        ? { progress: candidate.progress }
+        : {}),
+      ...(candidate.progressStage === null ||
+      typeof candidate.progressStage === "string"
+        ? { progressStage: candidate.progressStage }
+        : {}),
     };
   }
 
@@ -237,6 +258,7 @@ export async function apiFetch<T>(
     throw new ApiError(response.status, parsed.message, {
       code: parsed.code,
       existingDocumentId: parsed.existingDocumentId,
+      identicalContent: parsed.identicalContent,
     });
   }
 
@@ -559,6 +581,7 @@ export async function streamChat({
     throw new ApiError(response.status, parsed.message, {
       code: parsed.code,
       existingDocumentId: parsed.existingDocumentId,
+      identicalContent: parsed.identicalContent,
     });
   }
 
@@ -616,6 +639,9 @@ export async function streamChat({
           citations: extractCitations(payload.citations),
           ...(typeof payload.refused === "boolean"
             ? { refused: payload.refused }
+            : {}),
+          ...(typeof payload.durationMs === "number"
+            ? { durationMs: payload.durationMs }
             : {}),
         });
       }

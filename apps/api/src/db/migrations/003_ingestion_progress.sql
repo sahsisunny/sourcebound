@@ -1,0 +1,4 @@
+ALTER TABLE document_versions
+  ADD COLUMN IF NOT EXISTS progress INT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS progress_stage TEXT NULL;
+

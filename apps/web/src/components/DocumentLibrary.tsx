@@ -40,6 +40,7 @@ interface DocumentLibraryProps {
 interface DuplicateConflictState {
   file: File;
   existingDocumentId?: string;
+  identicalContent?: boolean;
 }
 
 const POLL_INTERVAL_MS = 1500;
@@ -251,6 +252,7 @@ export function DocumentLibrary({
         setDuplicateConflict({
           file,
           existingDocumentId: err.existingDocumentId,
+          identicalContent: err.identicalContent,
         });
       } else if (err instanceof ApiError) {
         setError(err.message);
@@ -471,6 +473,11 @@ export function DocumentLibrary({
             <span className="font-semibold">{duplicateConflict.file.name}</span>{" "}
             already exists. Replace it with a new version, or keep both?
           </p>
+          {duplicateConflict.identicalContent ? (
+            <p className="rounded-md bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-[var(--status-warn)]">
+              Identical content detected (matching SHA-256 hash).
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -597,6 +604,7 @@ export function DocumentLibrary({
                           <StatusBadge
                             status={doc.status}
                             isUpdating={isUpdating}
+                            progress={doc.progress}
                           />
                         </div>
                       </div>
@@ -678,6 +686,32 @@ export function DocumentLibrary({
                     </div>
                   </div>
 
+                  {isDocumentPolling(doc) ? (
+                    <div className="mt-2.5 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                        <span>{formatStageLabel(doc.progressStage)}</span>
+                        <span className="font-mono font-medium">
+                          {doc.progress ?? 0}%
+                        </span>
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label={`Processing ${doc.displayName}`}
+                        aria-valuenow={doc.progress ?? 0}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                          style={{
+                            width: `${Math.max(4, doc.progress ?? 0)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
                   {doc.status === "failed" && doc.failureReason ? (
                     <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-red-300/50 bg-red-500/10 px-2.5 py-2 text-[11px] text-[var(--status-danger)]">
                       <span>{doc.failureReason}</span>
@@ -730,18 +764,37 @@ export function DocumentLibrary({
   );
 }
 
+function formatStageLabel(stage?: string | null): string {
+  switch (stage) {
+    case "parsing":
+      return "Parsing PDF…";
+    case "chunking":
+      return "Chunking pages & tables…";
+    case "embedding":
+      return "Generating embeddings…";
+    case "saving":
+      return "Saving index…";
+    default:
+      return "Queued…";
+  }
+}
+
 function StatusBadge({
   status,
   isUpdating,
+  progress,
 }: {
   status: DocumentItem["status"];
   isUpdating: boolean;
+  progress?: number;
 }) {
+  const pctSuffix =
+    typeof progress === "number" && progress > 0 ? ` ${progress}%` : "";
   if (isUpdating) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-        Updating
+        Updating{pctSuffix}
       </span>
     );
   }
@@ -749,7 +802,7 @@ function StatusBadge({
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-        Processing
+        Processing{pctSuffix}
       </span>
     );
   }

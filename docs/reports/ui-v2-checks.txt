@@ -1,4 +1,12 @@
 
+> typecheck
+> npm run typecheck --workspaces
+
+
+> typecheck
+> tsc --noEmit -p tsconfig.json
+
+
 > @sourcebound/web@0.1.0 typecheck
 > tsc --noEmit -p tsconfig.json
 
@@ -7,51 +15,561 @@
 > eslint apps/
 
 
+> test
+> npm run test --workspaces
+
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/api
+
+ ❯ tests/upload-ingestion.test.ts (9 tests | 9 skipped) 12ms
+   ↓ Upload & Ingestion Worker (Slice 2) > Upload validation & filename sanitization > sanitizes path-traversal filenames
+   ↓ Upload & Ingestion Worker (Slice 2) > Upload validation & filename sanitization > stores sanitized displayName and ignores forged userId in body/query/headers
+   ↓ Upload & Ingestion Worker (Slice 2) > Upload validation & filename sanitization > rejects renamed-exe.pdf with 400
+   ↓ Upload & Ingestion Worker (Slice 2) > Upload validation & filename sanitization > rejects empty.pdf with 400
+   ↓ Upload & Ingestion Worker (Slice 2) > Upload validation & filename sanitization > rejects oversized uploads with 413
+   ↓ Upload & Ingestion Worker (Slice 2) > Tenant isolation on documents routes > returns 404 for foreign GET, download, and retry
+   ↓ Upload & Ingestion Worker (Slice 2) > Ingestion worker, table chunking, failure modes, and log privacy > ingests sample-tables.pdf, keeps Elena Vance and $18,400,000 intact in a page 2 table chunk, and logs zero document text
+   ↓ Upload & Ingestion Worker (Slice 2) > Ingestion worker, table chunking, failure modes, and log privacy > marks corrupt.pdf, encrypted.pdf, and scanned-image-only.pdf as failed with readable reasons and allows retry
+   ↓ Upload & Ingestion Worker (Slice 2) > Ingestion worker, table chunking, failure modes, and log privacy > fails with timeout error when parseTimeoutMs is 1ms
+ ❯ tests/auth-isolation.test.ts (9 tests | 9 skipped) 13ms
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-1: Signup, password policy, and generic duplicate email error > creates an account with valid credentials and normalizes email
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-1: Signup, password policy, and generic duplicate email error > rejects weak passwords shorter than 8 characters
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-1: Signup, password policy, and generic duplicate email error > returns a generic 409 conflict on duplicate email
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-2: Cookie flags and server-side logout invalidation > sets HttpOnly and SameSite=Lax on sb_session cookie
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-2: Cookie flags and server-side logout invalidation > invalidates session server-side on logout so old cookie cannot be reused
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-3: Password hashing and login verification > stores a bcrypt hash in the database and never plaintext
+   ↓ Auth & Tenant Isolation (Slice 1) > AUTH-4: Rate limiting on auth endpoints > returns 429 when login attempts exceed the configured limit
+   ↓ Auth & Tenant Isolation (Slice 1) > PRIV-2 & CSRF: Server-side session isolation > ignores forged userId in body, query string, and x-user-id header
+   ↓ Auth & Tenant Isolation (Slice 1) > PRIV-2 & CSRF: Server-side session isolation > rejects state-changing requests with mismatched Origin or Referer
+ ❯ tests/retrieval-chat.test.ts (7 tests | 7 skipped) 13ms
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > CIT-3: drops fabricated chunk IDs and rewrites valid citations to [1], [2]
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > CIT-5: returns refusal when zero valid citations remain or INSUFFICIENT_EVIDENCE is emitted
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > ANS-2: refuses out-of-scope questions with zero citations and skips LLM when below minScore
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > SEC-1 / SEC-2: prompt-injection fixture does not alter answer or leak system prompt
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > PRIV-3: two users with near-identical docs at topK=100 never cross tenant boundaries
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > PRIV-1 / PRIV-5: foreign conversations return 404 on GET, DELETE, and POST /chat
+   ↓ Slice 3: Hybrid Retrieval + Cited Chat > PRIV-6: never logs question, answer, or document chunk text
+ ❯ tests/hard-delete.test.ts (4 tests | 4 skipped) 11ms
+   ↓ Slice 5: Hard Delete + Account Delete > DEL-2, DEL-3, DEL-4: deleting a document removes all DB rows, files, citing messages, and subsequent chat refuses
+   ↓ Slice 5: Hard Delete + Account Delete > DEL-5: retries file deletion 3 times and returns 500 if storage deletion fails
+   ↓ Slice 5: Hard Delete + Account Delete > DEL-6: DELETE /auth/account removes user, docs, chunks, files, and invalidates session
+   ↓ Slice 5: Hard Delete + Account Delete > PRIV-1: cross-user DELETE /documents/:id returns 404 and leaves document intact
+ ❯ tests/versioning.test.ts (4 tests | 4 skipped) 12ms
+   ↓ Slice 4: Document Versioning > VER-1: same-name upload returns 409 DUPLICATE_NAME; mode=replace creates v2; mode=keep_both creates second doc
+   ↓ Slice 4: Document Versioning > VER-3, VER-5, VER-6: replacing v1 with v2 supersedes v1, deletes v1 chunks & file, and marks old citations superseded
+   ↓ Slice 4: Document Versioning > VER-4: failed v2 keeps v1 active and still answers IronVault
+   ↓ Slice 4: Document Versioning > PRIV-1: returns 404 when uploading a new version to another user document
+ ✓ tests/health.test.ts (3 tests) 26ms
+ ✓ tests/voyage-provider.test.ts (4 tests) 9ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/auth-isolation.test.ts > Auth & Tenant Isolation (Slice 1)
+{
+  stack: 'AggregateError: \n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js:45:11\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at runMigrations (/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts:31:18)\n' +
+    '    at getTestPool (/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts:23:3)\n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/apps/api/tests/auth-isolation.test.ts:15:12',
+  errors: [
+    {
+      stack: 'Error: connect ECONNREFUSED ::1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED ::1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    },
+    {
+      stack: 'Error: connect ECONNREFUSED 127.0.0.1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED 127.0.0.1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    }
+  ],
+  code: 'ECONNREFUSED',
+  message: '',
+  constructor: 'Function<AggregateError>',
+  name: 'AggregateError',
+  toString: 'Function<toString>',
+  stacks: [
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js',
+      line: 45,
+      column: 11
+    },
+    {
+      method: 'runMigrations',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts',
+      line: 31,
+      column: 18
+    },
+    {
+      method: 'getTestPool',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts',
+      line: 23,
+      column: 3
+    },
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/auth-isolation.test.ts',
+      line: 15,
+      column: 12
+    }
+  ]
+}
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ runMigrations src/db/migrate.ts:31:18
+     29|   const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sor…
+     30| 
+     31|   const client = await pool.connect();
+       |                  ^
+     32|   const appliedNow: string[] = [];
+     33| 
+ ❯ getTestPool tests/helpers/isolation.ts:23:3
+ ❯ tests/auth-isolation.test.ts:15:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/auth-isolation.test.ts > Auth & Tenant Isolation (Slice 1)
+TypeError: Cannot read properties of undefined (reading 'end')
+ ❯ tests/auth-isolation.test.ts:29:16
+     27| 
+     28|   afterAll(async () => {
+     29|     await pool.end();
+       |                ^
+     30|   });
+     31| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/hard-delete.test.ts > Slice 5: Hard Delete + Account Delete
+{
+  stack: 'AggregateError: \n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js:45:11\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at runMigrations (/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts:31:18)\n' +
+    '    at getTestPool (/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts:23:3)\n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/apps/api/tests/hard-delete.test.ts:113:12',
+  errors: [
+    {
+      stack: 'Error: connect ECONNREFUSED ::1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED ::1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    },
+    {
+      stack: 'Error: connect ECONNREFUSED 127.0.0.1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED 127.0.0.1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    }
+  ],
+  code: 'ECONNREFUSED',
+  message: '',
+  constructor: 'Function<AggregateError>',
+  name: 'AggregateError',
+  toString: 'Function<toString>',
+  stacks: [
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js',
+      line: 45,
+      column: 11
+    },
+    {
+      method: 'runMigrations',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts',
+      line: 31,
+      column: 18
+    },
+    {
+      method: 'getTestPool',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts',
+      line: 23,
+      column: 3
+    },
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/hard-delete.test.ts',
+      line: 113,
+      column: 12
+    }
+  ]
+}
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ runMigrations src/db/migrate.ts:31:18
+     29|   const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sor…
+     30| 
+     31|   const client = await pool.connect();
+       |                  ^
+     32|   const appliedNow: string[] = [];
+     33| 
+ ❯ getTestPool tests/helpers/isolation.ts:23:3
+ ❯ tests/hard-delete.test.ts:113:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/hard-delete.test.ts > Slice 5: Hard Delete + Account Delete
+TypeError: Cannot read properties of undefined (reading 'end')
+ ❯ tests/hard-delete.test.ts:135:16
+    133| 
+    134|   afterAll(async () => {
+    135|     await pool.end();
+       |                ^
+    136|     await fs.rm(tempDir, { recursive: true, force: true });
+    137|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/retrieval-chat.test.ts > Slice 3: Hybrid Retrieval + Cited Chat
+{
+  stack: 'AggregateError: \n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js:45:11\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at runMigrations (/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts:31:18)\n' +
+    '    at getTestPool (/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts:23:3)\n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/apps/api/tests/retrieval-chat.test.ts:63:12',
+  errors: [
+    {
+      stack: 'Error: connect ECONNREFUSED ::1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED ::1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    },
+    {
+      stack: 'Error: connect ECONNREFUSED 127.0.0.1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED 127.0.0.1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    }
+  ],
+  code: 'ECONNREFUSED',
+  message: '',
+  constructor: 'Function<AggregateError>',
+  name: 'AggregateError',
+  toString: 'Function<toString>',
+  stacks: [
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js',
+      line: 45,
+      column: 11
+    },
+    {
+      method: 'runMigrations',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts',
+      line: 31,
+      column: 18
+    },
+    {
+      method: 'getTestPool',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts',
+      line: 23,
+      column: 3
+    },
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/retrieval-chat.test.ts',
+      line: 63,
+      column: 12
+    }
+  ]
+}
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ runMigrations src/db/migrate.ts:31:18
+     29|   const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sor…
+     30| 
+     31|   const client = await pool.connect();
+       |                  ^
+     32|   const appliedNow: string[] = [];
+     33| 
+ ❯ getTestPool tests/helpers/isolation.ts:23:3
+ ❯ tests/retrieval-chat.test.ts:63:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/retrieval-chat.test.ts > Slice 3: Hybrid Retrieval + Cited Chat
+TypeError: Cannot read properties of undefined (reading 'end')
+ ❯ tests/retrieval-chat.test.ts:67:16
+     65| 
+     66|   afterAll(async () => {
+     67|     await pool.end();
+       |                ^
+     68|   });
+     69| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/upload-ingestion.test.ts > Upload & Ingestion Worker (Slice 2)
+{
+  stack: 'AggregateError: \n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js:45:11\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at runMigrations (/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts:31:18)\n' +
+    '    at getTestPool (/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts:23:3)\n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/apps/api/tests/upload-ingestion.test.ts:49:12',
+  errors: [
+    {
+      stack: 'Error: connect ECONNREFUSED ::1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED ::1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    },
+    {
+      stack: 'Error: connect ECONNREFUSED 127.0.0.1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED 127.0.0.1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    }
+  ],
+  code: 'ECONNREFUSED',
+  message: '',
+  constructor: 'Function<AggregateError>',
+  name: 'AggregateError',
+  toString: 'Function<toString>',
+  stacks: [
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js',
+      line: 45,
+      column: 11
+    },
+    {
+      method: 'runMigrations',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts',
+      line: 31,
+      column: 18
+    },
+    {
+      method: 'getTestPool',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts',
+      line: 23,
+      column: 3
+    },
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/upload-ingestion.test.ts',
+      line: 49,
+      column: 12
+    }
+  ]
+}
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ runMigrations src/db/migrate.ts:31:18
+     29|   const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sor…
+     30| 
+     31|   const client = await pool.connect();
+       |                  ^
+     32|   const appliedNow: string[] = [];
+     33| 
+ ❯ getTestPool tests/helpers/isolation.ts:23:3
+ ❯ tests/upload-ingestion.test.ts:49:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/upload-ingestion.test.ts > Upload & Ingestion Worker (Slice 2)
+TypeError: Cannot read properties of undefined (reading 'end')
+ ❯ tests/upload-ingestion.test.ts:67:16
+     65| 
+     66|   afterAll(async () => {
+     67|     await pool.end();
+       |                ^
+     68|     await fs.rm(tempDir, { recursive: true, force: true });
+     69|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/versioning.test.ts > Slice 4: Document Versioning
+{
+  stack: 'AggregateError: \n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js:45:11\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at runMigrations (/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts:31:18)\n' +
+    '    at getTestPool (/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts:23:3)\n' +
+    '    at /Users/sunnysahsi/Desktop/assignment/apps/api/tests/versioning.test.ts:85:12',
+  errors: [
+    {
+      stack: 'Error: connect ECONNREFUSED ::1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED ::1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    },
+    {
+      stack: 'Error: connect ECONNREFUSED 127.0.0.1:15432\n' +
+        '    at createConnectionError (node:net:2058:14)\n' +
+        '    at afterConnectMultiple (node:net:2088:16)',
+      message: 'connect ECONNREFUSED 127.0.0.1:15432',
+      errno: -61,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 15432,
+      constructor: 'Function<Error>',
+      name: 'Error',
+      toString: 'Function<toString>'
+    }
+  ],
+  code: 'ECONNREFUSED',
+  message: '',
+  constructor: 'Function<AggregateError>',
+  name: 'AggregateError',
+  toString: 'Function<toString>',
+  stacks: [
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/node_modules/pg-pool/index.js',
+      line: 45,
+      column: 11
+    },
+    {
+      method: 'runMigrations',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/src/db/migrate.ts',
+      line: 31,
+      column: 18
+    },
+    {
+      method: 'getTestPool',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/helpers/isolation.ts',
+      line: 23,
+      column: 3
+    },
+    {
+      method: '',
+      file: '/Users/sunnysahsi/Desktop/assignment/apps/api/tests/versioning.test.ts',
+      line: 85,
+      column: 12
+    }
+  ]
+}
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ runMigrations src/db/migrate.ts:31:18
+     29|   const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sor…
+     30| 
+     31|   const client = await pool.connect();
+       |                  ^
+     32|   const appliedNow: string[] = [];
+     33| 
+ ❯ getTestPool tests/helpers/isolation.ts:23:3
+ ❯ tests/versioning.test.ts:85:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/versioning.test.ts > Slice 4: Document Versioning
+TypeError: Cannot read properties of undefined (reading 'end')
+ ❯ tests/versioning.test.ts:107:16
+    105| 
+    106|   afterAll(async () => {
+    107|     await pool.end();
+       |                ^
+    108|     await fs.rm(tempDir, { recursive: true, force: true });
+    109|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  5 failed | 2 passed (7)
+      Tests  7 passed | 33 skipped (40)
+   Start at  17:52:15
+   Duration  2.86s (transform 155ms, setup 0ms, collect 1.72s, tests 95ms, environment 1ms, prepare 257ms)
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /Users/sunnysahsi/Desktop/assignment/apps/api
+npm error workspace @sourcebound/api
+npm error location /Users/sunnysahsi/Desktop/assignment/apps/api
+npm error command failed
+npm error command sh -c vitest run
+
+
 > @sourcebound/web@0.1.0 test
 > vitest run
 
 
  RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/web
 
- ✓ tests/page.test.ts (2 tests) 1ms
- ✓ tests/api.test.ts (13 tests) 19ms
+ ✓ tests/page.test.ts (2 tests) 2ms
+ ✓ tests/api.test.ts (13 tests) 9ms
  ✓ tests/safe-markdown.test.ts (4 tests) 7ms
 
  Test Files  3 passed (3)
       Tests  19 passed (19)
-   Start at  17:45:28
-   Duration  389ms (transform 122ms, setup 0ms, collect 199ms, tests 27ms, environment 0ms, prepare 257ms)
-
-
-> @sourcebound/web@0.1.0 build
-> next build
-
-   ▲ Next.js 15.5.29
-
-   Creating an optimized production build ...
- ✓ Compiled successfully in 2.3s
-   Linting and checking validity of types ...
-
- ⚠ The Next.js plugin was not detected in your ESLint configuration. See https://nextjs.org/docs/app/api-reference/config/eslint#migrating-existing-config
-   Collecting page data ...
-   Generating static pages (0/6) ...
-   Generating static pages (1/6) 
-   Generating static pages (2/6) 
-   Generating static pages (4/6) 
- ✓ Generating static pages (6/6)
-   Finalizing page optimization ...
-   Collecting build traces ...
-
-Route (app)                                 Size  First Load JS
-┌ ○ /                                    14.4 kB         126 kB
-├ ○ /_not-found                            991 B         104 kB
-├ ○ /login                                  3 kB         115 kB
-└ ○ /signup                               2.9 kB         115 kB
-+ First Load JS shared by all             103 kB
-  ├ chunks/18-68d7739dcfa59da4.js        46.6 kB
-  ├ chunks/87c73c54-24122e7b92478d00.js  54.2 kB
-  └ other shared chunks (total)          1.92 kB
-
-
-○  (Static)  prerendered as static content
+   Start at  17:52:19
+   Duration  328ms (transform 83ms, setup 0ms, collect 149ms, tests 18ms, environment 0ms, prepare 140ms)
 

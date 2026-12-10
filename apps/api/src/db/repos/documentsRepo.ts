@@ -16,6 +16,8 @@ export interface DocumentSummary {
   isUpdating: boolean;
   failureReason: string | null;
   pageCount: number | null;
+  progress: number;
+  progressStage: string | null;
   createdAt: Date;
 }
 
@@ -91,6 +93,8 @@ interface DocumentSummaryRow {
   latest_status: VersionStatus;
   latest_failure_reason: string | null;
   latest_page_count: number | null;
+  latest_progress: number;
+  latest_progress_stage: string | null;
 }
 
 const DOCUMENT_SUMMARY_SELECT = `SELECT d.id,
@@ -104,13 +108,15 @@ const DOCUMENT_SUMMARY_SELECT = `SELECT d.id,
        lv.version_number AS latest_version_number,
        lv.status AS latest_status,
        lv.failure_reason AS latest_failure_reason,
-       lv.page_count AS latest_page_count
+       lv.page_count AS latest_page_count,
+       lv.progress AS latest_progress,
+       lv.progress_stage AS latest_progress_stage
 FROM documents d
 LEFT JOIN document_versions av
   ON av.id = d.active_version_id
  AND av.user_id = d.user_id
 JOIN LATERAL (
-  SELECT id, version_number, status, failure_reason, page_count
+  SELECT id, version_number, status, failure_reason, page_count, progress, progress_stage
   FROM document_versions v
   WHERE v.document_id = d.id AND v.user_id = d.user_id
   ORDER BY v.version_number DESC
@@ -131,6 +137,8 @@ function mapDocumentSummary(row: DocumentSummaryRow): DocumentSummary {
     isUpdating: row.latest_status === 'processing' && row.active_version_id !== null,
     failureReason: row.latest_failure_reason,
     pageCount: row.active_page_count ?? row.latest_page_count,
+    progress: row.latest_progress ?? 0,
+    progressStage: row.latest_progress_stage ?? null,
     createdAt: row.created_at,
   };
 }
@@ -199,6 +207,8 @@ export async function createDocumentWithVersion(
       isUpdating: false,
       failureReason: null,
       pageCount: null,
+      progress: 0,
+      progressStage: 'queued',
       createdAt: docRow.created_at,
     };
   } catch (err) {
@@ -258,6 +268,35 @@ export async function findDocumentByDisplayName(
      ORDER BY d.created_at DESC
      LIMIT 1`,
     [userId, displayName],
+  );
+
+  const row = result.rows[0];
+  return row ? mapDocumentSummary(row) : null;
+}
+
+/**
+ * Finds an existing non-failed document owned by userId whose latest or active
+ * version has the given SHA-256 contentHash.
+ */
+export async function findDocumentByContentHash(
+  pool: pg.Pool,
+  userId: string,
+  contentHash: string,
+): Promise<DocumentSummary | null> {
+  const result = await pool.query<DocumentSummaryRow>(
+    `${DOCUMENT_SUMMARY_SELECT}
+     WHERE d.user_id = $1
+       AND EXISTS (
+         SELECT 1
+         FROM document_versions dv_match
+         WHERE dv_match.document_id = d.id
+           AND dv_match.user_id = $1
+           AND dv_match.content_hash = $2
+           AND dv_match.status <> 'failed'
+       )
+     ORDER BY d.created_at DESC
+     LIMIT 1`,
+    [userId, contentHash],
   );
 
   const row = result.rows[0];
@@ -501,7 +540,7 @@ export async function insertChunksAndMarkReady(
 
     await client.query(
       `UPDATE document_versions
-       SET status = 'ready', failure_reason = NULL, page_count = $1
+       SET status = 'ready', failure_reason = NULL, page_count = $1, progress = 100, progress_stage = 'ready'
        WHERE id = $2 AND user_id = $3`,
       [input.pageCount, input.versionId, userId],
     );
@@ -542,6 +581,25 @@ export async function insertChunksAndMarkReady(
 }
 
 /**
+ * Updates real-time ingestion progress (0-100) and stage label for a version.
+ */
+export async function updateVersionProgress(
+  pool: pg.Pool,
+  userId: string,
+  versionId: string,
+  progress: number,
+  progressStage: string,
+): Promise<void> {
+  const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+  await pool.query(
+    `UPDATE document_versions
+     SET progress = $1, progress_stage = $2
+     WHERE id = $3 AND user_id = $4`,
+    [clamped, progressStage, versionId, userId],
+  );
+}
+
+/**
  * Marks a document version as failed with a user-readable failure reason.
  */
 export async function markVersionFailed(
@@ -551,7 +609,7 @@ export async function markVersionFailed(
 ): Promise<void> {
   await pool.query(
     `UPDATE document_versions
-     SET status = 'failed', failure_reason = $1
+     SET status = 'failed', failure_reason = $1, progress_stage = 'failed'
      WHERE id = $2 AND user_id = $3`,
     [input.reason, input.versionId, userId],
   );

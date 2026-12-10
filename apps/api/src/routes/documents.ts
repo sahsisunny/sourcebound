@@ -13,6 +13,7 @@ import {
   createDocumentWithVersion,
   createNewVersionForDocument,
   deleteDocumentCompletely,
+  findDocumentByContentHash,
   findDocumentByDisplayName,
   getActiveVersionFile,
   getDocumentById,
@@ -150,26 +151,46 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
         const mode = parsedMode.data;
 
         const displayName = sanitizeDisplayName(file.originalname);
+        const contentHash = crypto
+          .createHash('sha256')
+          .update(file.buffer)
+          .digest('hex');
+
         const existing = await findDocumentByDisplayName(
           deps.pool,
           userId,
           displayName,
         );
+        const existingByHash = await findDocumentByContentHash(
+          deps.pool,
+          userId,
+          contentHash,
+        );
 
         if (existing && !mode) {
           res.status(409).json({
-            error: 'A document with this name already exists.',
+            error: existingByHash
+              ? 'A document with this name and identical content already exists.'
+              : 'A document with this name already exists.',
             code: 'DUPLICATE_NAME',
             existingDocumentId: existing.id,
             displayName,
+            ...(existingByHash ? { identicalContent: true } : {}),
           });
           return;
         }
 
-        const contentHash = crypto
-          .createHash('sha256')
-          .update(file.buffer)
-          .digest('hex');
+        if (!existing && existingByHash && !mode) {
+          res.status(409).json({
+            error: `Identical content already exists in "${existingByHash.displayName}".`,
+            code: 'DUPLICATE_CONTENT',
+            existingDocumentId: existingByHash.id,
+            displayName: existingByHash.displayName,
+            identicalContent: true,
+          });
+          return;
+        }
+
         const versionId = crypto.randomUUID();
 
         const fileReference = await deps.fileStore.savePdf(

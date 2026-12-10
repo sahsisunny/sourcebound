@@ -132,21 +132,35 @@ export async function hybridRetrieve(
       AND dv.status = 'ready'
      ORDER BY m.rrf_score DESC, m.vec_score DESC
      LIMIT $3`,
-    [userId, vectorLiteral, topK, input.queryText, documentFilter, candidateLimit],
+    [userId, vectorLiteral, candidateLimit, input.queryText, documentFilter, candidateLimit],
   );
 
-  return result.rows.map((row) => ({
-    chunkId: row.chunk_id,
-    documentId: row.document_id,
-    documentName: row.document_name,
-    versionNumber: row.version_number,
-    versionId: row.version_id,
-    pageStart: row.page_start,
-    pageEnd: row.page_end,
-    kind: row.kind,
-    text: row.text,
-    vecScore: Number(row.vec_score),
-    ftsScore: Number(row.fts_score),
-    rrfScore: Number(row.rrf_score),
-  }));
+  const seenTexts = new Set<string>();
+  const deduped: RetrievedChunk[] = [];
+  for (const row of result.rows) {
+    const normalized = row.text.trim().replace(/\s+/g, ' ');
+    if (seenTexts.has(normalized)) {
+      continue;
+    }
+    seenTexts.add(normalized);
+    deduped.push({
+      chunkId: row.chunk_id,
+      documentId: row.document_id,
+      documentName: row.document_name,
+      versionNumber: row.version_number,
+      versionId: row.version_id,
+      pageStart: row.page_start,
+      pageEnd: row.page_end,
+      kind: row.kind,
+      text: row.text,
+      vecScore: Number(row.vec_score),
+      ftsScore: Number(row.fts_score),
+      rrfScore: Number(row.rrf_score),
+    });
+    if (deduped.length >= topK) {
+      break;
+    }
+  }
+
+  return deduped;
 }
