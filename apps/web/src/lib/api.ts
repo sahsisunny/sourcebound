@@ -15,6 +15,51 @@ export interface DocumentItem {
   createdAt: string;
 }
 
+export interface Citation {
+  chunkId: string;
+  documentId: string;
+  documentName: string;
+  versionNumber: number;
+  pageStart: number;
+  pageEnd: number;
+  snippet: string;
+  superseded: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations: Citation[];
+  createdAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ChatMessage[];
+}
+
+export interface StreamChatDonePayload {
+  conversationId: string;
+  messageId: string;
+  citations: Citation[];
+  refused?: boolean;
+}
+
+export interface StreamChatOptions {
+  question: string;
+  conversationId?: string;
+  documentId?: string;
+  signal?: AbortSignal;
+  onToken: (token: string) => void;
+  onDone: (payload: StreamChatDonePayload) => void;
+}
+
 /**
  * Error thrown when an API request returns a non-2xx HTTP status.
  */
@@ -237,4 +282,275 @@ export async function retryDocument(id: string): Promise<void> {
   await apiFetch<void>(`/documents/${encodeURIComponent(id)}/retry`, {
     method: "POST",
   });
+}
+
+function extractCitation(payload: unknown): Citation {
+  if (
+    isRecord(payload) &&
+    typeof payload.chunkId === "string" &&
+    typeof payload.documentId === "string" &&
+    typeof payload.documentName === "string" &&
+    typeof payload.versionNumber === "number" &&
+    typeof payload.pageStart === "number" &&
+    typeof payload.pageEnd === "number" &&
+    typeof payload.snippet === "string" &&
+    typeof payload.superseded === "boolean"
+  ) {
+    return {
+      chunkId: payload.chunkId,
+      documentId: payload.documentId,
+      documentName: payload.documentName,
+      versionNumber: payload.versionNumber,
+      pageStart: payload.pageStart,
+      pageEnd: payload.pageEnd,
+      snippet: payload.snippet,
+      superseded: payload.superseded,
+    };
+  }
+
+  throw new Error("Invalid citation payload from server");
+}
+
+function extractCitations(payload: unknown): Citation[] {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  return payload.map(extractCitation);
+}
+
+function extractChatMessage(payload: unknown): ChatMessage {
+  if (
+    isRecord(payload) &&
+    typeof payload.id === "string" &&
+    (payload.role === "user" || payload.role === "assistant") &&
+    typeof payload.content === "string" &&
+    typeof payload.createdAt === "string"
+  ) {
+    return {
+      id: payload.id,
+      role: payload.role,
+      content: payload.content,
+      citations: extractCitations(payload.citations),
+      createdAt: payload.createdAt,
+    };
+  }
+
+  throw new Error("Invalid chat message response from server");
+}
+
+function extractConversationSummary(payload: unknown): ConversationSummary {
+  if (
+    isRecord(payload) &&
+    typeof payload.id === "string" &&
+    typeof payload.title === "string" &&
+    typeof payload.createdAt === "string"
+  ) {
+    return {
+      id: payload.id,
+      title: payload.title,
+      createdAt: payload.createdAt,
+    };
+  }
+
+  throw new Error("Invalid conversation response from server");
+}
+
+function extractConversationList(payload: unknown): ConversationSummary[] {
+  const candidate =
+    isRecord(payload) && Array.isArray(payload.conversations)
+      ? payload.conversations
+      : payload;
+
+  if (!Array.isArray(candidate)) {
+    throw new Error("Invalid conversations list response from server");
+  }
+
+  return candidate.map(extractConversationSummary);
+}
+
+function extractConversationDetail(payload: unknown): ConversationDetail {
+  const candidate =
+    isRecord(payload) && isRecord(payload.conversation)
+      ? payload.conversation
+      : payload;
+
+  const summary = extractConversationSummary(candidate);
+  const messagesRaw =
+    isRecord(candidate) && Array.isArray(candidate.messages)
+      ? candidate.messages
+      : isRecord(payload) && Array.isArray(payload.messages)
+        ? payload.messages
+        : null;
+
+  if (!messagesRaw) {
+    throw new Error("Invalid conversation detail response from server");
+  }
+
+  return {
+    ...summary,
+    messages: messagesRaw.map(extractChatMessage),
+  };
+}
+
+/**
+ * Lists saved conversations owned by the authenticated user.
+ */
+export async function listConversations(): Promise<ConversationSummary[]> {
+  const data = await apiFetch<unknown>("/conversations", { method: "GET" });
+  return extractConversationList(data);
+}
+
+/**
+ * Fetches a single conversation and its messages.
+ */
+export async function getConversation(id: string): Promise<ConversationDetail> {
+  const data = await apiFetch<unknown>(
+    `/conversations/${encodeURIComponent(id)}`,
+    { method: "GET" },
+  );
+  return extractConversationDetail(data);
+}
+
+function parseSseEventBlock(
+  block: string,
+): { event: string; data: string } | null {
+  const lines = block.split(/\r?\n/);
+  let event = "message";
+  const dataLines: string[] = [];
+
+  for (const line of lines) {
+    if (line.startsWith(":") || line.trim().length === 0) {
+      continue;
+    }
+    if (line.startsWith("event:")) {
+      event = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice("data:".length).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) {
+    return null;
+  }
+
+  return { event, data: dataLines.join("\n") };
+}
+
+/**
+ * Streams a grounded answer from POST /chat via Server-Sent Events.
+ */
+export async function streamChat({
+  question,
+  conversationId,
+  documentId,
+  signal,
+  onToken,
+  onDone,
+}: StreamChatOptions): Promise<void> {
+  const url = `${getApiBaseUrl()}/chat`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    credentials: "include",
+    signal,
+    body: JSON.stringify({
+      question,
+      ...(conversationId ? { conversationId } : {}),
+      ...(documentId ? { documentId } : {}),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await parseErrorMessage(response));
+  }
+
+  if (!response.body) {
+    throw new Error("Streaming response body is unavailable");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const handleBlock = (rawBlock: string): void => {
+    const parsed = parseSseEventBlock(rawBlock);
+    if (!parsed) {
+      return;
+    }
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(parsed.data);
+    } catch {
+      if (parsed.event === "token") {
+        onToken(parsed.data);
+      }
+      return;
+    }
+
+    if (parsed.event === "error") {
+      const msg =
+        isRecord(payload) && typeof payload.error === "string"
+          ? payload.error
+          : isRecord(payload) && typeof payload.message === "string"
+            ? payload.message
+            : "Chat request failed";
+      throw new ApiError(500, msg);
+    }
+
+    if (parsed.event === "done") {
+      if (
+        isRecord(payload) &&
+        typeof payload.conversationId === "string" &&
+        typeof payload.messageId === "string"
+      ) {
+        onDone({
+          conversationId: payload.conversationId,
+          messageId: payload.messageId,
+          citations: extractCitations(payload.citations),
+          ...(typeof payload.refused === "boolean"
+            ? { refused: payload.refused }
+            : {}),
+        });
+      }
+      return;
+    }
+
+    if (isRecord(payload)) {
+      if (typeof payload.token === "string") {
+        onToken(payload.token);
+      } else if (typeof payload.delta === "string") {
+        onToken(payload.delta);
+      } else if (typeof payload.text === "string") {
+        onToken(payload.text);
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? "";
+
+      for (const block of blocks) {
+        handleBlock(block);
+      }
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim().length > 0) {
+      handleBlock(buffer);
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

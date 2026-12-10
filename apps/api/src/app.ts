@@ -8,7 +8,13 @@ import { AppError } from './lib/errors.js';
 import { logError } from './lib/logger.js';
 import { createCsrfMiddleware } from './middleware/csrf.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createChatRouter } from './routes/chat.js';
 import { createDocumentsRouter } from './routes/documents.js';
+import {
+  createEmbeddingProvider,
+  type EmbeddingProvider,
+} from './providers/embeddings.js';
+import { createLlmProvider, type LlmProvider } from './providers/llm.js';
 import { LocalFileStore } from './storage/localStore.js';
 
 export interface AppDeps {
@@ -19,6 +25,10 @@ export interface AppDeps {
   enableRateLimit?: boolean;
   fileStore?: LocalFileStore;
   maxUploadMb?: number;
+  embeddingProvider?: EmbeddingProvider;
+  llmProvider?: LlmProvider;
+  retrievalTopK?: number;
+  retrievalMinScore?: number;
 }
 
 /**
@@ -72,6 +82,18 @@ export function createApp(deps: AppDeps): express.Express {
         pool: deps.pool,
         fileStore: deps.fileStore ?? new LocalFileStore(env.UPLOAD_DIR),
         maxUploadMb: deps.maxUploadMb ?? env.MAX_UPLOAD_MB,
+        enableRateLimit: deps.enableRateLimit,
+      }),
+    );
+    app.use(
+      '/',
+      createChatRouter({
+        pool: deps.pool,
+        embeddingProvider:
+          deps.embeddingProvider ?? createEmbeddingProvider(env),
+        llmProvider: deps.llmProvider ?? createLlmProvider(env),
+        topK: deps.retrievalTopK ?? env.RETRIEVAL_TOP_K,
+        minScore: deps.retrievalMinScore ?? env.RETRIEVAL_MIN_SCORE,
         enableRateLimit: deps.enableRateLimit,
       }),
     );

@@ -4,6 +4,7 @@ import { getEnv } from './config/env.js';
 import { runMigrations } from './db/migrate.js';
 import { getPool } from './db/pool.js';
 import { createEmbeddingProvider } from './providers/embeddings.js';
+import { createLlmProvider } from './providers/llm.js';
 import { LocalFileStore } from './storage/localStore.js';
 import { startIngestionWorker } from './worker/ingestionWorker.js';
 
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
 
   const fileStore = new LocalFileStore(env.UPLOAD_DIR);
   const embeddingProvider = createEmbeddingProvider(env);
+  const llmProvider = createLlmProvider(env);
 
   const app = createApp({
     pool,
@@ -54,6 +56,10 @@ async function main(): Promise<void> {
     enableRateLimit: true,
     fileStore,
     maxUploadMb: env.MAX_UPLOAD_MB,
+    embeddingProvider,
+    llmProvider,
+    retrievalTopK: env.RETRIEVAL_TOP_K,
+    retrievalMinScore: env.RETRIEVAL_MIN_SCORE,
     checkDb: async () => {
       try {
         await pool.query('SELECT 1');

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ChatWorkspace } from "../components/ChatWorkspace";
 import { DocumentLibrary } from "../components/DocumentLibrary";
 import { type AuthUser, getMe, logout } from "../lib/api";
 
@@ -87,7 +88,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-3xl px-6 py-8">
+    <div className="mx-auto min-h-screen max-w-6xl px-6 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
         <span className="text-lg font-semibold tracking-tight text-stone-900">
           Sourcebound
@@ -106,8 +107,13 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mt-8">
-        <DocumentLibrary />
+      <main className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <DocumentLibrary />
+        </div>
+        <div className="lg:col-span-7">
+          <ChatWorkspace />
+        </div>
       </main>
     </div>
   );
