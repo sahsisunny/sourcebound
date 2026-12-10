@@ -1,0 +1,11 @@
+{
+  "name": "sourcebound-research",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdf2json": "^4.1.1",
+    "pdfjs-dist": "^6.5.438",
+    "unpdf": "^3.0.0"
+  }
+}
