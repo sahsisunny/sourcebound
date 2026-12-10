@@ -69,6 +69,23 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
   activeConversationIdRef.current = activeConversationId;
 
   useEffect(() => {
+    if (!selectedCitation) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSelectedCitation(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedCitation]);
+
+  useEffect(() => {
     let active = true;
 
     listConversations()
@@ -334,7 +351,12 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
                   >
                     {msg.content.length > 0 ? (
                       refusal ? (
-                        <p>{msg.content}</p>
+                        <div className="space-y-1">
+                          <p>{msg.content}</p>
+                          <p className="text-xs not-italic text-stone-400">
+                            Try rephrasing your question or uploading the relevant PDF.
+                          </p>
+                        </div>
                       ) : (
                         <SafeMarkdown content={msg.content} />
                       )
@@ -423,6 +445,7 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask a question about your documents…"
+              aria-label="Ask a question about your documents"
               disabled={streaming}
               className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none disabled:bg-stone-50"
             />

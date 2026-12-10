@@ -1,0 +1,168 @@
+
+> typecheck
+> npm run typecheck --workspaces
+
+
+> typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @sourcebound/web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> lint
+> eslint apps/
+
+
+> test
+> npm run test --workspaces
+
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/api
+
+{"level":"info","ts":"2026-12-10T11:39:57.709Z","event":"auth.signup","userId":"7ad9f896-22fe-4510-9c25-d60f18cc5eb9","sessionId":"04c99306-cdbc-495e-953a-a39dc71d1e3d"}
+{"level":"info","ts":"2026-12-10T11:39:57.787Z","event":"auth.signup","userId":"f6c14f6e-b27f-4ed1-9876-555f472ed464","sessionId":"626ea6ed-0cfd-40ba-85a5-a983563e80fe"}
+{"level":"info","ts":"2026-12-10T11:39:57.805Z","event":"document.uploaded","documentId":"f6d0a84a-0fcc-47bd-98fc-7b9d5938d624","versionId":"c6f71d2f-16cf-42ab-9fc2-a8c5522e4a20","userId":"7ad9f896-22fe-4510-9c25-d60f18cc5eb9"}
+{"level":"info","ts":"2026-12-10T11:39:57.885Z","event":"auth.signup","userId":"fe12a0f3-13c8-4d17-9b52-82cf184d5604","sessionId":"9ec59c97-318a-4fee-abce-4e04da1b1f1a"}
+{"level":"info","ts":"2026-12-10T11:39:57.960Z","event":"auth.signup","userId":"e494082a-3956-45f5-96e3-c997531ba7e3","sessionId":"60ede1a2-9be9-4817-b0d1-da92b2872821"}
+{"level":"info","ts":"2026-12-10T11:39:58.039Z","event":"auth.signup","userId":"0a576ab9-0bb8-4427-b98b-e8bd97babd34","sessionId":"5db7978d-22a0-4875-b4f5-510a424f00fe"}
+{"level":"info","ts":"2026-12-10T11:39:58.114Z","event":"auth.signup","userId":"5eb6df7a-cd7d-43f9-9b31-013891ee3bf7","sessionId":"51a64769-5546-46cc-8b76-c4b2e69255cc"}
+{"level":"info","ts":"2026-12-10T11:39:58.192Z","event":"auth.signup","userId":"044f2af3-ea75-4707-992c-a385be82e972","sessionId":"28951a93-73ba-40bb-b835-eb606491289a"}
+{"level":"info","ts":"2026-12-10T11:39:58.266Z","event":"auth.signup","userId":"68c808c6-14f9-4308-8258-394c421150f8","sessionId":"a89d7241-fd8e-4b81-aba4-1a20d5194cae"}
+{"level":"info","ts":"2026-12-10T11:39:58.346Z","event":"auth.signup","userId":"694ff8fe-7c18-4743-a3fd-714015ac5d97","sessionId":"a6600e7a-d062-432c-be95-9407ae9ce0f7"}
+{"level":"info","ts":"2026-12-10T11:39:58.420Z","event":"auth.signup","userId":"d0b55128-04bb-47e5-aa67-822434be3b69","sessionId":"337d2096-6fa3-47e1-867b-28a6856615e5"}
+{"level":"info","ts":"2026-12-10T11:39:58.426Z","event":"document.uploaded","documentId":"153203ab-4db1-4dfa-8928-a3a3e639a1df","versionId":"467087d8-27cd-4b52-b7ae-37c205e902a6","userId":"694ff8fe-7c18-4743-a3fd-714015ac5d97"}
+{"level":"info","ts":"2026-12-10T11:39:58.510Z","event":"auth.signup","userId":"b5ca472c-9db0-4dd6-a817-0a686d900478","sessionId":"ab693f38-fad7-4dfe-b0c8-4c1bd653ce9e"}
+{"level":"info","ts":"2026-12-10T11:39:58.585Z","event":"auth.signup","userId":"0c6c18e7-6fde-4b7d-9fc4-6baf618b950b","sessionId":"b9cdacad-c788-4781-b6c1-830178417a3e"}
+{"level":"info","ts":"2026-12-10T11:39:58.831Z","event":"auth.signup","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","sessionId":"91ede591-8f43-45d3-8c24-c8f73032ce6f"}
+{"level":"info","ts":"2026-12-10T11:39:58.906Z","event":"auth.signup","userId":"11545b7c-9c88-4e10-b943-8bfb0efa7956","sessionId":"c9265495-e389-4e10-8625-b73e09f452a2"}
+{"level":"info","ts":"2026-12-10T11:39:58.912Z","event":"document.uploaded","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d"}
+{"level":"info","ts":"2026-12-10T11:39:58.920Z","event":"document.uploaded","documentId":"3d7d7791-88d3-4b3e-9d67-b26e473ae311","versionId":"1fe686ad-98fc-4164-9788-f32fd7da7288","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d"}
+{"level":"info","ts":"2026-12-10T11:39:58.924Z","event":"document.uploaded","documentId":"22f419ca-01e9-4a12-aa50-253e1736e047","versionId":"111ffb40-fb9f-4639-895e-a1affcec907c","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d"}
+{"level":"info","ts":"2026-12-10T11:39:58.925Z","event":"ingestion.started","jobId":"b4229c16-3730-4093-a4ec-3cad2ea4d56f","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","attempt":1}
+{"level":"error","ts":"2026-12-10T11:39:58.927Z","event":"ingestion.failed","jobId":"b4229c16-3730-4093-a4ec-3cad2ea4d56f","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","errorCode":"corrupt","retryable":false,"durationMs":1}
+{"level":"info","ts":"2026-12-10T11:39:58.928Z","event":"ingestion.started","jobId":"cb8330fe-e224-4b57-995e-9dfc280a3ae3","documentId":"3d7d7791-88d3-4b3e-9d67-b26e473ae311","versionId":"1fe686ad-98fc-4164-9788-f32fd7da7288","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","attempt":1}
+{"level":"error","ts":"2026-12-10T11:39:58.932Z","event":"ingestion.failed","jobId":"cb8330fe-e224-4b57-995e-9dfc280a3ae3","documentId":"3d7d7791-88d3-4b3e-9d67-b26e473ae311","versionId":"1fe686ad-98fc-4164-9788-f32fd7da7288","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","errorCode":"encrypted","retryable":false,"durationMs":2}
+{"level":"info","ts":"2026-12-10T11:39:58.933Z","event":"ingestion.started","jobId":"5ef4f15e-4adc-468a-842f-0b41c09d27e6","documentId":"22f419ca-01e9-4a12-aa50-253e1736e047","versionId":"111ffb40-fb9f-4639-895e-a1affcec907c","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","attempt":1}
+{"level":"error","ts":"2026-12-10T11:39:58.936Z","event":"ingestion.failed","jobId":"5ef4f15e-4adc-468a-842f-0b41c09d27e6","documentId":"22f419ca-01e9-4a12-aa50-253e1736e047","versionId":"111ffb40-fb9f-4639-895e-a1affcec907c","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","errorCode":"scanned","retryable":false,"durationMs":1}
+{"level":"info","ts":"2026-12-10T11:39:58.946Z","event":"document.retried","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d"}
+ ✓ tests/upload-ingestion.test.ts (9 tests) 1361ms
+   ✓ Upload & Ingestion Worker (Slice 2) > Ingestion worker, table chunking, failure modes, and log privacy > ingests sample-tables.pdf, keeps Elena Vance and $18,400,000 intact in a page 2 table chunk, and logs zero document text  318ms
+{"level":"info","ts":"2026-12-10T11:39:59.304Z","event":"auth.signup","userId":"334b8f97-cd16-4f04-9b2b-7540e69325a6","sessionId":"975ee102-890a-4202-8c5b-51ae09466c14"}
+{"level":"info","ts":"2026-12-10T11:39:59.383Z","event":"auth.signup","userId":"24ad3c3a-9e4d-4e28-998d-b24ca0e3c1fb","sessionId":"52b47b77-bee4-4dcc-b939-437cda1a3707"}
+{"level":"info","ts":"2026-12-10T11:39:59.559Z","event":"auth.signup","userId":"8a579919-e219-4d37-8c74-a893565dc34f","sessionId":"204a9cc5-2623-47ad-b69d-971b4bafeefc"}
+{"level":"info","ts":"2026-12-10T11:39:59.634Z","event":"auth.signup","userId":"4aeec5ca-cdfd-4a17-893b-1d6047ff5272","sessionId":"8dcd404e-bf37-4849-bdfa-9c8a33ccf0c5"}
+{"level":"info","ts":"2026-12-10T11:39:59.641Z","event":"auth.logout","userId":"4aeec5ca-cdfd-4a17-893b-1d6047ff5272","sessionId":"8dcd404e-bf37-4849-bdfa-9c8a33ccf0c5"}
+{"level":"info","ts":"2026-12-10T11:39:59.716Z","event":"auth.signup","userId":"0ac73820-b83c-400d-8879-f4aaf044d076","sessionId":"bbe99b04-fe86-4372-a70c-d539326c8725"}
+{"level":"info","ts":"2026-12-10T11:39:59.864Z","event":"auth.login","userId":"0ac73820-b83c-400d-8879-f4aaf044d076","sessionId":"191f6ea6-6e99-4136-9588-ae94870c4df6"}
+{"level":"info","ts":"2026-12-10T11:40:00.163Z","event":"auth.signup","userId":"80b14c6b-f4e6-4928-b680-9205b43349f0","sessionId":"fca6f7d9-dc3d-478e-a78c-c35ca22cf170"}
+{"level":"info","ts":"2026-12-10T11:40:00.237Z","event":"auth.signup","userId":"15c6ce35-42d0-42dd-942f-dc8a74e149d2","sessionId":"e0aff7db-a931-412c-900e-b791bbff806f"}
+{"level":"info","ts":"2026-12-10T11:40:00.244Z","event":"auth.logout","userId":"80b14c6b-f4e6-4928-b680-9205b43349f0","sessionId":"fca6f7d9-dc3d-478e-a78c-c35ca22cf170"}
+ ✓ tests/auth-isolation.test.ts (9 tests) 1058ms
+{"level":"info","ts":"2026-12-10T11:40:00.750Z","event":"auth.signup","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12","sessionId":"51f33d6e-fd26-4a80-b0c2-cecd88c50a2e"}
+{"level":"info","ts":"2026-12-10T11:40:00.825Z","event":"auth.signup","userId":"8b2dbce1-6ef8-4cc1-9b23-662effec50b9","sessionId":"dab3ffc0-ec7d-42d3-ba6c-61fdb06ec660"}
+{"level":"info","ts":"2026-12-10T11:40:00.839Z","event":"document.uploaded","documentId":"e934fb5e-e4cd-4a3d-bc2c-10b435a51328","versionId":"c21d46fa-319f-4905-a21b-8562e11e27e1","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12"}
+{"level":"info","ts":"2026-12-10T11:40:00.841Z","event":"ingestion.started","jobId":"de014344-2f8c-4b18-b3c9-9e809beb38f5","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","attempt":1}
+{"level":"error","ts":"2026-12-10T11:40:00.842Z","event":"ingestion.failed","jobId":"de014344-2f8c-4b18-b3c9-9e809beb38f5","documentId":"c80871f8-c896-45ce-81f5-f4ea444551fe","versionId":"a08c8ba9-10e3-4c85-8ca9-033bfef3a8e4","userId":"52fd96fe-1c31-4008-bd3b-0823ce9ce31d","errorCode":"Error","retryable":true,"durationMs":0}
+{"level":"info","ts":"2026-12-10T11:40:00.843Z","event":"ingestion.started","jobId":"e0365f92-9afd-4b62-92a1-9bd495b257d5","documentId":"e934fb5e-e4cd-4a3d-bc2c-10b435a51328","versionId":"c21d46fa-319f-4905-a21b-8562e11e27e1","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:00.918Z","event":"ingestion.completed","jobId":"e0365f92-9afd-4b62-92a1-9bd495b257d5","documentId":"e934fb5e-e4cd-4a3d-bc2c-10b435a51328","versionId":"c21d46fa-319f-4905-a21b-8562e11e27e1","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12","pageCount":10,"chunkCount":5,"durationMs":75}
+{"level":"info","ts":"2026-12-10T11:40:00.928Z","event":"chat.completed","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12","conversationId":"ad437fe4-890f-4d7c-9232-01fbee248640","messageId":"50b73394-36ed-420d-87be-76142bcdd714","retrievedCount":5,"citationCount":1,"refused":false,"durationMs":7}
+{"level":"info","ts":"2026-12-10T11:40:00.938Z","event":"document.deleted","documentId":"e934fb5e-e4cd-4a3d-bc2c-10b435a51328","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12"}
+{"level":"info","ts":"2026-12-10T11:40:00.946Z","event":"chat.completed","userId":"0f3726c4-e898-4537-8583-4ad159c8ed12","conversationId":"76d3c570-c8d1-4188-9e9b-b6f18a04def4","messageId":"3ce86138-acef-4a98-afa4-55ee3ba72431","retrievedCount":0,"citationCount":0,"refused":true,"durationMs":4}
+{"level":"info","ts":"2026-12-10T11:40:01.026Z","event":"auth.signup","userId":"65b2edd9-babe-48a2-ad18-e77167430c20","sessionId":"83c6e740-c53f-4c30-9c49-26025c934bb8"}
+{"level":"info","ts":"2026-12-10T11:40:01.102Z","event":"auth.signup","userId":"15dc3c8f-d115-4e06-8a56-52846c3f51ad","sessionId":"2705026d-45a0-4b01-99a5-7ec1c7811b0e"}
+{"level":"info","ts":"2026-12-10T11:40:01.111Z","event":"document.uploaded","documentId":"3fea9499-1e00-4c03-95ba-cb3c86afc563","versionId":"3966cbbb-9435-4d0c-89e1-45ba40d8a4b0","userId":"65b2edd9-babe-48a2-ad18-e77167430c20"}
+{"level":"info","ts":"2026-12-10T11:40:01.113Z","event":"ingestion.started","jobId":"0a470c47-7b5d-498e-bf42-ccc5768f6e0a","documentId":"3fea9499-1e00-4c03-95ba-cb3c86afc563","versionId":"3966cbbb-9435-4d0c-89e1-45ba40d8a4b0","userId":"65b2edd9-babe-48a2-ad18-e77167430c20","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:01.128Z","event":"ingestion.completed","jobId":"0a470c47-7b5d-498e-bf42-ccc5768f6e0a","documentId":"3fea9499-1e00-4c03-95ba-cb3c86afc563","versionId":"3966cbbb-9435-4d0c-89e1-45ba40d8a4b0","userId":"65b2edd9-babe-48a2-ad18-e77167430c20","pageCount":10,"chunkCount":5,"durationMs":15}
+{"level":"error","ts":"2026-12-10T11:40:01.239Z","event":"document.delete_file_failed","documentId":"3fea9499-1e00-4c03-95ba-cb3c86afc563","userId":"65b2edd9-babe-48a2-ad18-e77167430c20","errorName":"Error"}
+{"level":"info","ts":"2026-12-10T11:40:01.317Z","event":"auth.signup","userId":"385de49c-b846-49b4-9949-af64790758cf","sessionId":"d4d26731-6bfe-4fe5-8cea-be98db97b6e3"}
+{"level":"info","ts":"2026-12-10T11:40:01.391Z","event":"auth.signup","userId":"758cf380-9fb1-42e3-a620-7dc98db4f540","sessionId":"ab2a1e48-2868-4a31-bcca-81cc4acbb15d"}
+{"level":"info","ts":"2026-12-10T11:40:01.397Z","event":"document.uploaded","documentId":"f96181aa-7248-4344-9100-8b21f4cc6fc4","versionId":"a6e41cb1-953a-4d25-b44c-ba6f0d081ccf","userId":"385de49c-b846-49b4-9949-af64790758cf"}
+{"level":"info","ts":"2026-12-10T11:40:01.398Z","event":"ingestion.started","jobId":"19fcc097-8b2d-49fc-b15f-841dafd348a4","documentId":"f96181aa-7248-4344-9100-8b21f4cc6fc4","versionId":"a6e41cb1-953a-4d25-b44c-ba6f0d081ccf","userId":"385de49c-b846-49b4-9949-af64790758cf","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:01.412Z","event":"ingestion.completed","jobId":"19fcc097-8b2d-49fc-b15f-841dafd348a4","documentId":"f96181aa-7248-4344-9100-8b21f4cc6fc4","versionId":"a6e41cb1-953a-4d25-b44c-ba6f0d081ccf","userId":"385de49c-b846-49b4-9949-af64790758cf","pageCount":10,"chunkCount":5,"durationMs":14}
+{"level":"info","ts":"2026-12-10T11:40:01.418Z","event":"chat.completed","userId":"385de49c-b846-49b4-9949-af64790758cf","conversationId":"333d2f17-cef4-41af-a9ee-c120a395d2ca","messageId":"5f9bd869-24ba-42e2-ac57-0f15f7769ec0","retrievedCount":5,"citationCount":1,"refused":false,"durationMs":4}
+{"level":"info","ts":"2026-12-10T11:40:01.424Z","event":"auth.account_deleted","userId":"385de49c-b846-49b4-9949-af64790758cf"}
+{"level":"info","ts":"2026-12-10T11:40:01.502Z","event":"auth.signup","userId":"41899c11-5cc1-46d0-9d64-cd2f5fff4b97","sessionId":"b9964745-cf3c-4c4f-a957-04cd8f398c03"}
+{"level":"info","ts":"2026-12-10T11:40:01.576Z","event":"auth.signup","userId":"42cef69f-4f60-496c-a0d8-b125ee1ba527","sessionId":"48f0cc19-7cff-49ed-bcc8-d683a3c6ebcc"}
+{"level":"info","ts":"2026-12-10T11:40:01.582Z","event":"document.uploaded","documentId":"549a39bf-2a82-4029-bb5b-b83530a1e290","versionId":"664051fa-6b49-426b-ae50-670d5634286b","userId":"41899c11-5cc1-46d0-9d64-cd2f5fff4b97"}
+ ✓ tests/hard-delete.test.ts (4 tests) 954ms
+{"level":"info","ts":"2026-12-10T11:40:02.102Z","event":"auth.signup","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","sessionId":"836352c7-3660-4370-880e-5aac627c50c7"}
+{"level":"info","ts":"2026-12-10T11:40:02.180Z","event":"auth.signup","userId":"b84f3571-7551-45c6-9e4e-2d2d1952003f","sessionId":"78af0698-401f-41e5-ac48-f5a39d7103e1"}
+{"level":"info","ts":"2026-12-10T11:40:02.197Z","event":"document.uploaded","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"16c4c723-9b0d-4192-9b12-abb81842d588","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a"}
+{"level":"info","ts":"2026-12-10T11:40:02.199Z","event":"ingestion.started","jobId":"259457eb-caf0-4d85-a2dd-620334e2d591","documentId":"549a39bf-2a82-4029-bb5b-b83530a1e290","versionId":"664051fa-6b49-426b-ae50-670d5634286b","userId":"41899c11-5cc1-46d0-9d64-cd2f5fff4b97","attempt":1}
+{"level":"error","ts":"2026-12-10T11:40:02.200Z","event":"ingestion.failed","jobId":"259457eb-caf0-4d85-a2dd-620334e2d591","documentId":"549a39bf-2a82-4029-bb5b-b83530a1e290","versionId":"664051fa-6b49-426b-ae50-670d5634286b","userId":"41899c11-5cc1-46d0-9d64-cd2f5fff4b97","errorCode":"Error","retryable":true,"durationMs":0}
+{"level":"info","ts":"2026-12-10T11:40:02.201Z","event":"ingestion.started","jobId":"3c648505-53ae-4b33-824b-b17c49bcdb71","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"16c4c723-9b0d-4192-9b12-abb81842d588","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.277Z","event":"ingestion.completed","jobId":"3c648505-53ae-4b33-824b-b17c49bcdb71","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"16c4c723-9b0d-4192-9b12-abb81842d588","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","pageCount":10,"chunkCount":5,"durationMs":76}
+{"level":"info","ts":"2026-12-10T11:40:02.288Z","event":"document.uploaded","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"6284e980-f75b-4735-9834-40e80a03eac7","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a"}
+{"level":"info","ts":"2026-12-10T11:40:02.293Z","event":"document.uploaded","documentId":"179ebc2e-2d24-462c-8ab4-7b600c4f4ae6","versionId":"d4aee01f-c768-476a-ad00-84e40b2c47be","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a"}
+{"level":"info","ts":"2026-12-10T11:40:02.372Z","event":"auth.signup","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","sessionId":"a9f3c524-61bc-4a64-989f-5b59016339df"}
+{"level":"info","ts":"2026-12-10T11:40:02.448Z","event":"auth.signup","userId":"483f33a9-f14e-4f87-adde-26d08e989df3","sessionId":"f0cf8b4a-5d88-42a3-9811-3fae7c31432c"}
+{"level":"info","ts":"2026-12-10T11:40:02.456Z","event":"document.uploaded","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"e4ca1067-771f-4874-9150-6754206e9e6a","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3"}
+{"level":"info","ts":"2026-12-10T11:40:02.458Z","event":"ingestion.started","jobId":"4f4d8e55-a000-4401-b0aa-7657f55e9f8a","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"6284e980-f75b-4735-9834-40e80a03eac7","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.468Z","event":"ingestion.completed","jobId":"4f4d8e55-a000-4401-b0aa-7657f55e9f8a","documentId":"7c414fda-2300-4dfe-956e-0f8fbdc55b85","versionId":"6284e980-f75b-4735-9834-40e80a03eac7","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","pageCount":2,"chunkCount":2,"durationMs":10}
+{"level":"info","ts":"2026-12-10T11:40:02.469Z","event":"ingestion.started","jobId":"1f81c00a-6866-42de-a1e1-e5cb70bb7cc2","documentId":"179ebc2e-2d24-462c-8ab4-7b600c4f4ae6","versionId":"d4aee01f-c768-476a-ad00-84e40b2c47be","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.476Z","event":"ingestion.completed","jobId":"1f81c00a-6866-42de-a1e1-e5cb70bb7cc2","documentId":"179ebc2e-2d24-462c-8ab4-7b600c4f4ae6","versionId":"d4aee01f-c768-476a-ad00-84e40b2c47be","userId":"3801e0a4-b68a-4e72-a087-98eb14746b1a","pageCount":2,"chunkCount":2,"durationMs":7}
+{"level":"info","ts":"2026-12-10T11:40:02.477Z","event":"ingestion.started","jobId":"b563c401-9a62-4232-9559-882460888909","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"e4ca1067-771f-4874-9150-6754206e9e6a","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.489Z","event":"ingestion.completed","jobId":"b563c401-9a62-4232-9559-882460888909","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"e4ca1067-771f-4874-9150-6754206e9e6a","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","pageCount":10,"chunkCount":5,"durationMs":12}
+{"level":"info","ts":"2026-12-10T11:40:02.499Z","event":"chat.completed","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","conversationId":"71384527-f2e7-4d2b-852f-6f848962ed16","messageId":"3dee4a2c-395d-4340-af64-44640f2bef2f","retrievedCount":5,"citationCount":1,"refused":false,"durationMs":7}
+{"level":"info","ts":"2026-12-10T11:40:02.506Z","event":"document.version_uploaded","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"43beae94-aa6e-4835-89f1-fafda123d624","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3"}
+{"level":"info","ts":"2026-12-10T11:40:02.507Z","event":"ingestion.started","jobId":"0d7be211-2ce6-4244-b9a9-64416f3d01a0","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"43beae94-aa6e-4835-89f1-fafda123d624","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.522Z","event":"ingestion.completed","jobId":"0d7be211-2ce6-4244-b9a9-64416f3d01a0","documentId":"fff4c0b0-409a-4bd4-a768-92102db30976","versionId":"43beae94-aa6e-4835-89f1-fafda123d624","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","pageCount":2,"chunkCount":2,"durationMs":15}
+{"level":"info","ts":"2026-12-10T11:40:02.530Z","event":"chat.completed","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","conversationId":"b7d9a0a0-3f53-4f7e-9067-10ff711e9a4d","messageId":"75a70a6e-6a9a-4e3f-87d9-0418ae58a900","retrievedCount":2,"citationCount":0,"refused":true,"durationMs":4}
+{"level":"info","ts":"2026-12-10T11:40:02.536Z","event":"chat.completed","userId":"2374825e-ec06-4b7f-98d6-88d044b4f8a3","conversationId":"6dac78f7-8f84-4169-a3e9-2772af4ee652","messageId":"fc3bc663-f679-4186-ae5a-df85c0082b25","retrievedCount":2,"citationCount":1,"refused":false,"durationMs":5}
+{"level":"info","ts":"2026-12-10T11:40:02.614Z","event":"auth.signup","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","sessionId":"97f058f1-acaf-4abe-bc53-38e595a357bc"}
+{"level":"info","ts":"2026-12-10T11:40:02.690Z","event":"auth.signup","userId":"127082ec-642d-4a0e-9251-eb7f4a3a83f8","sessionId":"8b78ea76-10cc-44b7-998e-9f131a62b879"}
+{"level":"info","ts":"2026-12-10T11:40:02.697Z","event":"document.uploaded","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"a4ddf002-e498-478e-ad75-5f5a4a4b3117","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe"}
+{"level":"info","ts":"2026-12-10T11:40:02.699Z","event":"ingestion.started","jobId":"f2026f39-0b54-4a94-af8e-bb1307cda0aa","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"a4ddf002-e498-478e-ad75-5f5a4a4b3117","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","attempt":1}
+{"level":"info","ts":"2026-12-10T11:40:02.713Z","event":"ingestion.completed","jobId":"f2026f39-0b54-4a94-af8e-bb1307cda0aa","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"a4ddf002-e498-478e-ad75-5f5a4a4b3117","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","pageCount":10,"chunkCount":5,"durationMs":14}
+{"level":"info","ts":"2026-12-10T11:40:02.719Z","event":"document.version_uploaded","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"83c92c54-013d-4615-9557-748138379a00","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe"}
+{"level":"info","ts":"2026-12-10T11:40:02.720Z","event":"ingestion.started","jobId":"c0f9a53a-f879-4231-843a-6737a2d9a7e9","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"83c92c54-013d-4615-9557-748138379a00","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","attempt":1}
+{"level":"error","ts":"2026-12-10T11:40:02.723Z","event":"ingestion.failed","jobId":"c0f9a53a-f879-4231-843a-6737a2d9a7e9","documentId":"ad0d5b63-656c-4320-bedb-c82d1a6a1490","versionId":"83c92c54-013d-4615-9557-748138379a00","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","errorCode":"corrupt","retryable":false,"durationMs":1}
+{"level":"info","ts":"2026-12-10T11:40:02.731Z","event":"chat.completed","userId":"d704d8f5-4e89-4fd6-b805-f761aced11fe","conversationId":"db83666c-6292-4158-a8d8-c7ba84d6cb57","messageId":"29be854f-ea19-41a5-95df-0d45793eb6bd","retrievedCount":5,"citationCount":1,"refused":false,"durationMs":4}
+{"level":"info","ts":"2026-12-10T11:40:02.807Z","event":"auth.signup","userId":"3c38f567-c0d9-4478-917a-528fe036c31f","sessionId":"1abfe24f-b3d3-4272-8565-5054dc851336"}
+{"level":"info","ts":"2026-12-10T11:40:02.882Z","event":"auth.signup","userId":"eb9583dc-5e55-4725-a284-05965f0e0b07","sessionId":"da08adfa-d1ff-4fb9-bbab-1cb0ffc0b236"}
+{"level":"info","ts":"2026-12-10T11:40:02.887Z","event":"document.uploaded","documentId":"14476164-1d3d-4fc3-a205-732821676414","versionId":"bda9ad1c-8910-45d4-9dd2-75cd8a28481a","userId":"3c38f567-c0d9-4478-917a-528fe036c31f"}
+ ✓ tests/versioning.test.ts (4 tests) 907ms
+{"level":"info","ts":"2026-12-10T11:40:03.241Z","event":"auth.signup","userId":"580a08dc-e4f8-4ad4-8a8f-a004b381839d","sessionId":"431e1172-3100-4904-8d8b-b250f8415a61"}
+{"level":"info","ts":"2026-12-10T11:40:03.318Z","event":"auth.signup","userId":"345d8375-1b8d-4b71-9ad7-c7776ab1a7f7","sessionId":"022e7c0b-e72b-4f39-ab40-991b235f27ad"}
+{"level":"info","ts":"2026-12-10T11:40:03.340Z","event":"chat.completed","userId":"580a08dc-e4f8-4ad4-8a8f-a004b381839d","conversationId":"54590bf6-afbf-43bf-a47f-8879a5784889","messageId":"add52296-8d2f-409e-9d83-9e639659f9ea","retrievedCount":1,"citationCount":0,"refused":true,"durationMs":5}
+{"level":"info","ts":"2026-12-10T11:40:03.417Z","event":"auth.signup","userId":"f6a21718-7bec-4bb3-b3ae-bcdf639323ac","sessionId":"3322ca1f-2351-4885-be6d-ec914135c266"}
+{"level":"info","ts":"2026-12-10T11:40:03.492Z","event":"auth.signup","userId":"e87e84a5-7d1a-4791-a59e-e40261776896","sessionId":"e80c1a67-ef69-42ba-bd62-ae0534803af0"}
+{"level":"info","ts":"2026-12-10T11:40:03.510Z","event":"chat.completed","userId":"f6a21718-7bec-4bb3-b3ae-bcdf639323ac","conversationId":"1ccbefc2-6a58-4c46-92af-c213ee29be65","messageId":"51258a9c-9837-46f1-89cb-503c83127b47","retrievedCount":1,"citationCount":1,"refused":false,"durationMs":5}
+{"level":"info","ts":"2026-12-10T11:40:03.583Z","event":"auth.signup","userId":"bf94b43e-10fa-436d-9490-95f94a8119d4","sessionId":"e1cc58c9-43a3-4252-8a6d-a44f68172afd"}
+{"level":"info","ts":"2026-12-10T11:40:03.660Z","event":"auth.signup","userId":"a732a8b5-708b-4472-8fa4-5d80bc7adcf4","sessionId":"25b0e3be-6942-4d97-9901-7b431194bf51"}
+{"level":"info","ts":"2026-12-10T11:40:03.685Z","event":"chat.completed","userId":"bf94b43e-10fa-436d-9490-95f94a8119d4","conversationId":"b17e56c2-a96b-4412-a211-c5b844017d01","messageId":"1167ba3c-e526-4009-920a-4226f3028a4d","retrievedCount":1,"citationCount":1,"refused":false,"durationMs":4}
+{"level":"info","ts":"2026-12-10T11:40:03.760Z","event":"auth.signup","userId":"3017c724-4e2d-48e8-a83b-a45a5a6c3275","sessionId":"ae3e9b6c-6fed-4569-b8fc-95eafca173a0"}
+{"level":"info","ts":"2026-12-10T11:40:03.833Z","event":"auth.signup","userId":"23e2ca95-25ce-4e9d-98d5-b7a3444c516a","sessionId":"86be1c37-2c80-4834-83ca-b3caf767b4b1"}
+{"level":"info","ts":"2026-12-10T11:40:03.849Z","event":"chat.completed","userId":"3017c724-4e2d-48e8-a83b-a45a5a6c3275","conversationId":"68519df2-8f73-461b-9a02-9b94035af87a","messageId":"80047658-dc88-491f-84cb-fd4f9b8f2e06","retrievedCount":1,"citationCount":1,"refused":false,"durationMs":5}
+{"level":"info","ts":"2026-12-10T11:40:03.941Z","event":"auth.signup","userId":"8e3b0f3f-0086-4030-bb75-aa7dc08b501f","sessionId":"9bd4f745-c8cb-4fa6-979b-31420d0e147b"}
+{"level":"info","ts":"2026-12-10T11:40:04.016Z","event":"auth.signup","userId":"dd014ccb-651b-4e94-9065-0546b427e0e9","sessionId":"2d92e719-8e43-476b-9029-a09d72107fcc"}
+ ✓ tests/retrieval-chat.test.ts (7 tests) 907ms
+ ✓ tests/health.test.ts (3 tests) 23ms
+
+ Test Files  6 passed (6)
+      Tests  36 passed (36)
+   Start at  17:09:57
+   Duration  7.24s (transform 118ms, setup 0ms, collect 1.20s, tests 5.21s, environment 1ms, prepare 201ms)
+
+
+> @sourcebound/web@0.1.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/web
+
+ ✓ tests/page.test.ts (2 tests) 1ms
+ ✓ tests/api.test.ts (13 tests) 9ms
+ ✓ tests/safe-markdown.test.ts (4 tests) 7ms
+
+ Test Files  3 passed (3)
+      Tests  19 passed (19)
+   Start at  17:10:04
+   Duration  290ms (transform 70ms, setup 0ms, collect 120ms, tests 18ms, environment 0ms, prepare 134ms)
+

@@ -51,6 +51,24 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!confirmDeleteAccount) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !deletingAccount) {
+        setConfirmDeleteAccount(false);
+        setDeleteAccountError(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [confirmDeleteAccount, deletingAccount]);
+
   async function handleSignOut() {
     setSigningOut(true);
     try {

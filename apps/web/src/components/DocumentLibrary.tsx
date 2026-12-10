@@ -77,6 +77,28 @@ export function DocumentLibrary({
   } | null>(null);
 
   useEffect(() => {
+    if (!confirmDeleteDoc && !duplicateConflict) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (confirmDeleteDoc && deletingId === null) {
+        setConfirmDeleteDoc(null);
+      } else if (duplicateConflict && !uploading) {
+        setDuplicateConflict(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [confirmDeleteDoc, deletingId, duplicateConflict, uploading]);
+
+  useEffect(() => {
     const readyCount = documents.filter((doc) => doc.status === "ready").length;
     onReadyCountChange?.(readyCount);
   }, [documents, onReadyCountChange]);
@@ -343,7 +365,7 @@ export function DocumentLibrary({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {uploading ? "Uploading…" : "Upload PDF"}
           </button>
@@ -367,7 +389,7 @@ export function DocumentLibrary({
               onClick={() =>
                 void handleUploadFile(duplicateConflict.file, "replace")
               }
-              className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Replace existing
             </button>
@@ -377,7 +399,7 @@ export function DocumentLibrary({
               onClick={() =>
                 void handleUploadFile(duplicateConflict.file, "keep_both")
               }
-              className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Keep both
             </button>
@@ -385,7 +407,7 @@ export function DocumentLibrary({
               type="button"
               disabled={uploading}
               onClick={() => setDuplicateConflict(null)}
-              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-amber-100 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-amber-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancel
             </button>
@@ -487,7 +509,7 @@ export function DocumentLibrary({
                         doc.status === "processing" ||
                         doc.latestStatus === "processing"
                       }
-                      className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {uploadingVersionId === doc.id
                         ? "Uploading…"
@@ -499,7 +521,7 @@ export function DocumentLibrary({
                         type="button"
                         onClick={() => void handleRetry(doc.id)}
                         disabled={retryingId === doc.id || deletingId === doc.id}
-                        className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {retryingId === doc.id ? "Retrying…" : "Retry"}
                       </button>
@@ -509,7 +531,7 @@ export function DocumentLibrary({
                       type="button"
                       onClick={() => setConfirmDeleteDoc(doc)}
                       disabled={deletingId === doc.id}
-                      className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Delete
                     </button>
@@ -549,7 +571,7 @@ export function DocumentLibrary({
                 type="button"
                 onClick={() => setConfirmDeleteDoc(null)}
                 disabled={deletingId !== null}
-                className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -557,7 +579,7 @@ export function DocumentLibrary({
                 type="button"
                 onClick={() => void handleConfirmDelete()}
                 disabled={deletingId !== null}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {deletingId !== null ? "Deleting…" : "Delete permanently"}
               </button>

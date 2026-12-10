@@ -41,6 +41,12 @@ export function createApp(deps: AppDeps): express.Express {
   const isProd = deps.isProd ?? env.NODE_ENV === 'production';
   const app = express();
 
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
+  });
+
   app.use(express.json());
   app.use(cookieParser());
   app.use(
