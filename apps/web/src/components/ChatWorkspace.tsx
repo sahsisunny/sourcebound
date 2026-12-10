@@ -234,6 +234,7 @@ export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
                 ? {
                     ...msg,
                     id: payload.messageId,
+                    content: payload.answer ?? msg.content,
                     citations: payload.citations,
                   }
                 : msg,

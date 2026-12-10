@@ -51,6 +51,7 @@ export interface ConversationDetail extends ConversationSummary {
 export interface StreamChatDonePayload {
   conversationId: string;
   messageId: string;
+  answer?: string;
   citations: Citation[];
   refused?: boolean;
 }
@@ -329,7 +330,7 @@ export async function uploadDocument(
     formData.append("mode", mode);
   }
 
-  const data = await apiFetch<unknown>("/documents", {
+  const data = await apiFetch<unknown>("/documents/upload", {
     method: "POST",
     body: formData,
   });
@@ -585,7 +586,12 @@ export async function streamChat({
       return;
     }
 
-    if (parsed.event === "error") {
+    const eventType =
+      isRecord(payload) && typeof payload.type === "string"
+        ? payload.type
+        : parsed.event;
+
+    if (eventType === "error") {
       const msg =
         isRecord(payload) && typeof payload.error === "string"
           ? payload.error
@@ -595,7 +601,7 @@ export async function streamChat({
       throw new ApiError(500, msg);
     }
 
-    if (parsed.event === "done") {
+    if (eventType === "done") {
       if (
         isRecord(payload) &&
         typeof payload.conversationId === "string" &&
@@ -604,6 +610,9 @@ export async function streamChat({
         onDone({
           conversationId: payload.conversationId,
           messageId: payload.messageId,
+          ...(typeof payload.answer === "string"
+            ? { answer: payload.answer }
+            : {}),
           citations: extractCitations(payload.citations),
           ...(typeof payload.refused === "boolean"
             ? { refused: payload.refused }

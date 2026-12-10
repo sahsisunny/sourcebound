@@ -157,7 +157,8 @@ describe("api client", () => {
 
     await expect(uploadDocument(file)).resolves.toEqual(doc);
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:4000/documents/upload");
     expect(init.method).toBe("POST");
     expect(init.credentials).toBe("include");
     expect(init.body).toBeInstanceOf(FormData);
