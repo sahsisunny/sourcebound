@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADRs)
 
 Project: Sourcebound  
-Status: Proposed (Stage 1 — awaiting confirmation before scaffolding)
+Status: Decided by agent, unreviewed (autonomous build run)
 
 ---
 
@@ -13,9 +13,9 @@ Status: Proposed (Stage 1 — awaiting confirmation before scaffolding)
   2. `unpdf` (v3.0.0, serverless PDF.js wrapper) — clean TS API, still requires custom coordinate logic for tables.
   3. `pdf2json` (v4.1.1) — outputs page/text JSON with coordinates, heavier legacy API.
   4. `pdf-parse` (v2.4.5) — flattens layout and breaks tables.
-- **Decision (Recommended):** `pdfjs-dist` (`6.5.438`) run in a bounded worker subprocess, paired with a coordinate-clustering table extractor that groups text items by y/x alignment into Markdown tables.
-- **Why:** Actively maintained by Mozilla, zero native binaries, exposes per-page text items with exact `(x, y)` transforms, and clearly distinguishes encrypted/corrupt errors vs zero-text (scanned) pages.
-- **What we give up:** Custom heuristic table reconstruction can misalign borderless or complex merged-cell tables compared to vision/OCR models. *Note: `fixtures/` currently has no sample PDFs; benchmark in `docs/research/parser-comparison.md` is pending fixture files.*
+- **Decision (Decided by agent, unreviewed):** `pdfjs-dist` (`6.5.438`) run in a bounded worker with a timeout, paired with a coordinate-clustering table extractor that groups text items by y/x alignment into Markdown tables.
+- **Why:** Verified in `docs/research/parser-comparison.md`: parses 10-page table PDFs in 60ms with exact `(x, y)` coordinates, detects zero-text scanned PDFs, and throws typed `InvalidPDFException` / `PasswordException` in <10ms (whereas `pdf2json` hung >3000ms on corrupt/encrypted files).
+- **What we give up:** Custom heuristic table reconstruction can misalign borderless or complex merged-cell tables compared to vision/OCR models.
 
 ---
 
@@ -38,7 +38,7 @@ Status: Proposed (Stage 1 — awaiting confirmation before scaffolding)
   1. **OpenAI API** (`gpt-4o-mini` for chat, `text-embedding-3-small` 1536-dim for embeddings).
   2. **Google Gemini API Paid Tier** (`gemini-2.5-flash` + `gemini-embedding-001`) — must be Paid Tier (free tier trains on data outside EEA/UK/CH); 55-day abuse log retention.
   3. **Anthropic Claude API** (`claude-3-5-haiku` / `claude-sonnet-4-5`) — no native embedding model, requires a second provider.
-- **Decision (Recommended):** OpenAI API (`gpt-4o-mini` + `text-embedding-3-small`).
+- **Decision (Decided by agent, unreviewed):** OpenAI API (`gpt-4o-mini` + `text-embedding-3-small`, behind an `LlmProvider` / `EmbeddingProvider` interface with a deterministic fake provider for offline/CI tests).
 - **Why:** Single provider/key for both embeddings and streaming chat; OpenAI API policy (since March 1, 2023) does not train on API data by default and retains abuse-monitoring logs for up to 30 days (unless Zero Data Retention is enabled).
 - **What we give up:** Document chunks and queries leave our server to OpenAI (30-day abuse-log retention unless ZDR is approved), and `gpt-4o-mini` has lower reasoning ceiling than frontier models on complex multi-table synthesis.
 
@@ -115,7 +115,7 @@ Status: Proposed (Stage 1 — awaiting confirmation before scaffolding)
   1. Stateless JWTs (cannot invalidate immediately on logout without a blocklist).
   2. Third-party auth (OAuth/Clerk — out of scope per PRD).
   3. Opaque session tokens in Postgres + `httpOnly`, `SameSite=Lax` cookie + `argon2` password hashing.
-- **Decision:** Hand-rolled session auth using `argon2` (`AUTH-3`), 32-byte random opaque tokens (SHA-256 hashed in `sessions` table), `httpOnly` + `SameSite=Lax` + `Secure` (in prod) cookies, `Origin` header validation against `WEB_ORIGIN` for CSRF, and `express-rate-limit` on auth, upload, and chat endpoints.
+- **Decision (Decided by agent, unreviewed):** Hand-rolled session auth using `bcryptjs` (`AUTH-3`, pure JS so it builds cleanly on `node:22-alpine` without native toolchains), 32-byte random opaque tokens (SHA-256 hashed in `sessions` table), `httpOnly` + `SameSite=Lax` + `Secure` (in prod) cookies, `Origin` header validation against `WEB_ORIGIN` for CSRF, and `express-rate-limit` on auth, upload, and chat endpoints.
 - **Why:** Minimal dependencies, instant server-side logout invalidation, and zero external auth lock-in.
 - **What we give up:** Requires a DB lookup per authenticated request (negligible at v1 scale).
 
