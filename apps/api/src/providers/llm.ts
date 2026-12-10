@@ -44,26 +44,69 @@ export class OpenAiLlmProvider implements LlmProvider {
   }
 
   public async *streamAnswer(input: StreamAnswerInput): AsyncIterable<string> {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
-      },
-      signal: input.signal,
-      body: JSON.stringify({
-        model: this.model,
-        stream: true,
-        temperature: 0.1,
-        messages: [
-          { role: 'system', content: input.systemPrompt },
-          { role: 'user', content: input.userPrompt },
-        ],
-      }),
-    });
+    const maxAttempts = 3;
+    let response: Response | null = null;
 
-    if (!response.ok) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        signal: input.signal,
+        body: JSON.stringify({
+          model: this.model,
+          stream: true,
+          temperature: 0.1,
+          max_tokens: 450,
+          messages: [
+            { role: 'system', content: input.systemPrompt },
+            { role: 'user', content: input.userPrompt },
+          ],
+        }),
+      });
+
+      if (response.ok) {
+        break;
+      }
+
+      if (response.status === 429 && attempt < maxAttempts) {
+        const errorText = await response.text().catch(() => '');
+        if (/insufficient_quota/i.test(errorText)) {
+          throw new ServiceUnavailableError(
+            'OpenAI API quota exceeded. Please check your plan or billing details.',
+            'LLM_QUOTA_EXCEEDED',
+          );
+        }
+        const retryAfterSec = Number(response.headers.get('retry-after'));
+        const delayMs =
+          Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(retryAfterSec * 1000, 15_000)
+            : attempt * 3000;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
+      if (response.status === 429) {
+        throw new ServiceUnavailableError(
+          'OpenAI rate limit reached. Please wait a few seconds and try again.',
+          'LLM_RATE_LIMITED',
+        );
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        throw new ServiceUnavailableError(
+          'OpenAI API key was rejected. Please verify LLM_API_KEY in .env.',
+          'MODEL_NOT_CONFIGURED',
+        );
+      }
+
       throw new Error(`OpenAI chat request failed with status ${response.status}`);
+    }
+
+    if (!response || !response.ok) {
+      throw new Error('OpenAI chat request failed');
     }
 
     if (!response.body) {
