@@ -189,19 +189,30 @@ export function DocumentLibrary({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [duplicateConflict, uploading]);
 
-  function validateClientPdf(file: File): string | null {
+  function validateClientFile(file: File): string | null {
     if (file.size === 0) {
-      return "This file is empty. Please choose a valid PDF.";
+      return "This file is empty. Please choose a valid PDF, TXT, Markdown, or DOCX file.";
     }
     if (file.size > MAX_UPLOAD_BYTES) {
       return "File exceeds the 25 MB upload limit.";
     }
-    if (
-      file.type &&
-      file.type !== "application/pdf" &&
-      !file.name.toLowerCase().endsWith(".pdf")
-    ) {
-      return "Only PDF files are supported.";
+    const lowerName = file.name.toLowerCase();
+    const hasSupportedExt =
+      lowerName.endsWith(".pdf") ||
+      lowerName.endsWith(".txt") ||
+      lowerName.endsWith(".md") ||
+      lowerName.endsWith(".markdown") ||
+      lowerName.endsWith(".docx");
+    const hasSupportedMime =
+      file.type === "application/pdf" ||
+      file.type === "text/plain" ||
+      file.type === "text/markdown" ||
+      file.type === "text/x-markdown" ||
+      file.type ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    if (!hasSupportedExt && !hasSupportedMime) {
+      return "Only PDF, TXT, Markdown, and DOCX files are supported.";
     }
     return null;
   }
@@ -210,7 +221,7 @@ export function DocumentLibrary({
     setError(null);
     setDuplicateConflict(null);
 
-    const validationError = validateClientPdf(file);
+    const validationError = validateClientFile(file);
     if (validationError) {
       setError(validationError);
       return;
@@ -269,7 +280,7 @@ export function DocumentLibrary({
     setError(null);
     setDuplicateConflict(null);
 
-    const validationError = validateClientPdf(file);
+    const validationError = validateClientFile(file);
     if (validationError) {
       setError(validationError);
       return;
@@ -390,7 +401,7 @@ export function DocumentLibrary({
           Documents
         </h2>
         <span className="text-[11px] text-[var(--text-muted)]">
-          PDF · 25 MB · 300p
+          PDF / TXT / MD / DOCX · 25 MB
         </span>
       </div>
 
@@ -405,23 +416,23 @@ export function DocumentLibrary({
         }`}
       >
         <label htmlFor={fileInputId} className="sr-only">
-          Choose a PDF file to upload
+          Choose a PDF, TXT, Markdown, or DOCX file to upload
         </label>
         <input
           id={fileInputId}
           ref={fileInputRef}
           type="file"
-          accept=".pdf,application/pdf"
+          accept=".pdf,.txt,.md,.markdown,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           disabled={uploading}
           onChange={handleFileChange}
           className="sr-only"
         />
 
         <p className="text-xs font-medium text-[var(--text-primary)]">
-          Drop a PDF here, or upload from your device
+          Drop a file here, or upload from your device
         </p>
         <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-          PDF files only · Max 25 MB · Max 300 pages
+          PDF, TXT, Markdown, or DOCX · Max 25 MB · Max 300 PDF pages
         </p>
 
         <div className="mt-3">
@@ -439,7 +450,7 @@ export function DocumentLibrary({
             ) : (
               <>
                 <Upload className="h-4 w-4" aria-hidden="true" />
-                Upload PDF
+                Upload document
               </>
             )}
           </button>
@@ -532,9 +543,9 @@ export function DocumentLibrary({
         id={versionInputId}
         ref={versionFileInputRef}
         type="file"
-        accept=".pdf,application/pdf"
+        accept=".pdf,.txt,.md,.markdown,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         onChange={handleVersionFileChange}
-        aria-label="Choose a PDF file for the new version"
+        aria-label="Choose a PDF, TXT, Markdown, or DOCX file for the new version"
         className="sr-only"
       />
 
@@ -555,7 +566,7 @@ export function DocumentLibrary({
               aria-hidden="true"
             />
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              No documents yet. Upload a PDF above to get started.
+              No documents yet. Upload a PDF, TXT, Markdown, or DOCX file above to get started.
             </p>
           </div>
         ) : (
@@ -767,7 +778,7 @@ export function DocumentLibrary({
 function formatStageLabel(stage?: string | null): string {
   switch (stage) {
     case "parsing":
-      return "Parsing PDF…";
+      return "Parsing document…";
     case "chunking":
       return "Chunking pages & tables…";
     case "embedding":

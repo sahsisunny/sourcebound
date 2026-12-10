@@ -417,8 +417,9 @@ export default function HomePage() {
         </main>
 
         <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-5 text-center text-xs text-[var(--text-muted)]">
-          Honest limits: PDF files only (max 25 MB, 300 pages). Scanned
-          image-only PDFs are detected and reported (no OCR in v1).
+          Honest limits: PDF, TXT, Markdown, and DOCX files (max 25 MB, 300 PDF
+          pages). Scanned image-only PDFs are detected and reported (no OCR in
+          v1).
         </footer>
       </div>
     );

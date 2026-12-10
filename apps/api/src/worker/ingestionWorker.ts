@@ -7,8 +7,13 @@ import {
   markVersionFailed,
   updateVersionProgress,
 } from '../db/repos/documentsRepo.js';
-import { chunkParsedPages } from '../ingestion/chunker.js';
+import {
+  chunkParsedPages,
+  type DocumentChunk,
+} from '../ingestion/chunker.js';
 import { parsePdfBuffer, PdfParseError } from '../ingestion/pdfParser.js';
+import { parseAndChunkDocxBuffer } from '../ingestion/docxParser.js';
+import { parseAndChunkTextBuffer } from '../ingestion/textParser.js';
 import { logError, logInfo } from '../lib/logger.js';
 import { ServiceUnavailableError } from '../lib/errors.js';
 import type { EmbeddingProvider } from '../providers/embeddings.js';
@@ -92,32 +97,63 @@ export async function processNextJob(
           10,
           'parsing',
         );
-        const buffer = await deps.fileStore.readPdf(job.fileReference);
-        const parsed = await parsePdfBuffer(buffer, {
-          maxPages: deps.maxPages,
-          timeoutMs: deps.parseTimeoutMs,
-        });
-        logInfo('ingestion.parsed', {
-          jobId: job.jobId,
-          documentId: job.documentId,
-          versionId: job.versionId,
-          pageCount: parsed.pageCount,
-          durationMs: Date.now() - parseStartedAt,
-        });
+        const buffer = await deps.fileStore.readFile(job.fileReference);
+        const lowerRef = job.fileReference.toLowerCase();
+        const isTextOrMd =
+          lowerRef.endsWith('.txt') || lowerRef.endsWith('.md');
+        const isDocx = lowerRef.endsWith('.docx');
 
-        await updateVersionProgress(
-          deps.pool,
-          job.userId,
-          job.versionId,
-          35,
-          'chunking',
-        );
-        const chunks = chunkParsedPages(parsed.pages);
-        if (chunks.length === 0) {
-          throw new PdfParseError(
-            'scanned',
-            'No readable text found. This appears to be a scanned or image-only PDF.',
+        let pageCount: number;
+        let chunks: DocumentChunk[];
+
+        if (isTextOrMd || isDocx) {
+          const parsedDoc = isDocx
+            ? await parseAndChunkDocxBuffer(buffer)
+            : parseAndChunkTextBuffer(buffer);
+          pageCount = parsedDoc.pageCount;
+          chunks = parsedDoc.chunks;
+          logInfo('ingestion.parsed', {
+            jobId: job.jobId,
+            documentId: job.documentId,
+            versionId: job.versionId,
+            pageCount,
+            durationMs: Date.now() - parseStartedAt,
+          });
+          await updateVersionProgress(
+            deps.pool,
+            job.userId,
+            job.versionId,
+            35,
+            'chunking',
           );
+        } else {
+          const parsed = await parsePdfBuffer(buffer, {
+            maxPages: deps.maxPages,
+            timeoutMs: deps.parseTimeoutMs,
+          });
+          pageCount = parsed.pageCount;
+          logInfo('ingestion.parsed', {
+            jobId: job.jobId,
+            documentId: job.documentId,
+            versionId: job.versionId,
+            pageCount,
+            durationMs: Date.now() - parseStartedAt,
+          });
+
+          await updateVersionProgress(
+            deps.pool,
+            job.userId,
+            job.versionId,
+            35,
+            'chunking',
+          );
+          chunks = chunkParsedPages(parsed.pages);
+          if (chunks.length === 0) {
+            throw new PdfParseError(
+              'scanned',
+              'No readable text found. This appears to be a scanned or image-only PDF.',
+            );
+          }
         }
         logInfo('ingestion.chunked', {
           jobId: job.jobId,
@@ -179,7 +215,7 @@ export async function processNextJob(
           {
             documentId: job.documentId,
             versionId: job.versionId,
-            pageCount: parsed.pageCount,
+            pageCount,
             chunks: chunksWithEmbeddings,
           },
         );
@@ -195,7 +231,7 @@ export async function processNextJob(
           documentId: job.documentId,
           versionId: job.versionId,
           userId: job.userId,
-          pageCount: parsed.pageCount,
+          pageCount,
           chunkCount: chunks.length,
           durationMs: Date.now() - startedAt,
         });

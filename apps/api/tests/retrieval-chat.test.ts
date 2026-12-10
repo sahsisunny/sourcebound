@@ -426,4 +426,76 @@ describe('Slice 3: Hybrid Retrieval + Cited Chat', () => {
       stderrSpy.mockRestore();
     }
   });
+
+  it('ANS-3 / ANS-5 / ANS-6: includes partial-answer & conflict rules and passes conversation history on follow-ups', async () => {
+    const prompts = buildGroundedPrompts(
+      'What about the second one?',
+      [
+        {
+          chunkId: 'c1',
+          documentId: 'd1',
+          documentName: 'policy.pdf',
+          versionId: 'v1',
+          versionNumber: 1,
+          pageStart: 1,
+          pageEnd: 1,
+          kind: 'text',
+          text: 'Tier 2 stipend is $1,500.',
+          vecScore: 0.9,
+          ftsScore: 0.5,
+          rrfScore: 0.03,
+        },
+      ],
+      [
+        { role: 'user', content: 'List the remote work stipends.' },
+        { role: 'assistant', content: 'Tier 1 is $1,000 and Tier 2 is $1,500.' },
+      ],
+    );
+
+    expect(prompts.systemPrompt).toContain('only part of the question');
+    expect(prompts.systemPrompt).toContain('conflicting facts');
+    expect(prompts.userPrompt).toContain('<conversation_history>');
+    expect(prompts.userPrompt).toContain('List the remote work stipends.');
+
+    const llmProvider = new FakeLlmProvider();
+    const app = createApp({
+      checkDb: async () => true,
+      pool,
+      enableRateLimit: false,
+      embeddingProvider,
+      llmProvider,
+      retrievalTopK: 8,
+      retrievalMinScore: 0,
+    });
+
+    const { userA } = await createTwoUsers(app);
+    await seedReadyDocument(userA.id, 'tiers.pdf', [
+      {
+        pageStart: 1,
+        pageEnd: 1,
+        kind: 'text',
+        text: 'Remote stipend Tier 1 is $1,000. Remote stipend Tier 2 is $1,500 for ergonomic equipment.',
+      },
+    ]);
+
+    const firstRes = await userA.agent
+      .post('/chat')
+      .send({ question: 'What is the Remote stipend Tier 1?' });
+    expect(firstRes.status).toBe(200);
+    const firstDone = parseSseEvents(firstRes.text).find(
+      (e) => e.event === 'done',
+    )?.data as SseDonePayload;
+
+    const streamSpy = vi.spyOn(llmProvider, 'streamAnswer');
+    const followUpRes = await userA.agent.post('/chat').send({
+      conversationId: firstDone.conversationId,
+      question: 'What about Tier 2?',
+    });
+    expect(followUpRes.status).toBe(200);
+    expect(streamSpy).toHaveBeenCalled();
+    const lastCall = streamSpy.mock.calls.at(-1)?.[0];
+    expect(lastCall?.userPrompt).toContain('<conversation_history>');
+    expect(lastCall?.userPrompt).toContain('What is the Remote stipend Tier 1?');
+    streamSpy.mockRestore();
+  });
 });

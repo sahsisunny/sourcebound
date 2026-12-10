@@ -40,8 +40,10 @@ function isEnoent(err: unknown): boolean {
   );
 }
 
+export type SupportedFileExt = 'pdf' | 'txt' | 'md' | 'docx';
+
 /**
- * Local filesystem PDF store scoped by userId and versionId.
+ * Local filesystem document store scoped by userId and versionId.
  */
 export class LocalFileStore {
   private readonly baseDir: string;
@@ -63,15 +65,16 @@ export class LocalFileStore {
     return resolved;
   }
 
-  public async savePdf(
+  public async saveFile(
     userId: string,
     versionId: string,
     buffer: Buffer,
+    ext: SupportedFileExt = 'pdf',
   ): Promise<string> {
     assertSafePathSegment(userId, 'userId');
     assertSafePathSegment(versionId, 'versionId');
 
-    const fileReference = path.posix.join(userId, `${versionId}.pdf`);
+    const fileReference = path.posix.join(userId, `${versionId}.${ext}`);
     const fullPath = this.resolveSafePath(fileReference);
 
     await fs.mkdir(path.dirname(fullPath), { recursive: true });
@@ -79,9 +82,21 @@ export class LocalFileStore {
     return fileReference;
   }
 
-  public async readPdf(fileReference: string): Promise<Buffer> {
+  public async savePdf(
+    userId: string,
+    versionId: string,
+    buffer: Buffer,
+  ): Promise<string> {
+    return this.saveFile(userId, versionId, buffer, 'pdf');
+  }
+
+  public async readFile(fileReference: string): Promise<Buffer> {
     const fullPath = this.resolveSafePath(fileReference);
     return fs.readFile(fullPath);
+  }
+
+  public async readPdf(fileReference: string): Promise<Buffer> {
+    return this.readFile(fileReference);
   }
 
   public async deleteFile(fileReference: string): Promise<void> {

@@ -30,18 +30,42 @@ import { createAuthMiddleware } from '../middleware/auth.js';
 import {
   type LocalFileStore,
   sanitizeDisplayName,
+  type SupportedFileExt,
 } from '../storage/localStore.js';
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const UPLOAD_RATE_LIMIT_MAX = 30;
 const PDF_MAGIC_HEADER = '%PDF-';
+const ZIP_MAGIC_BYTES = [0x50, 0x4b, 0x03, 0x04] as const;
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 const uuidSchema = z.string().uuid();
 const uploadModeSchema = z.enum(['replace', 'keep_both']).optional();
 
-function validateUploadedPdf(
+function hasZipMagicBytes(buffer: Buffer): boolean {
+  if (buffer.length < ZIP_MAGIC_BYTES.length) {
+    return false;
+  }
+  return ZIP_MAGIC_BYTES.every((byte, idx) => buffer[idx] === byte);
+}
+
+function hasDisallowedBinaryBytes(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (
+      code === 0 ||
+      code === 127 ||
+      (code < 32 && code !== 9 && code !== 10 && code !== 13)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateUploadedFile(
   file: Express.Multer.File | undefined,
-): Express.Multer.File {
+): { file: Express.Multer.File; ext: SupportedFileExt } {
   if (!file || file.buffer.length === 0) {
     throw new ValidationError('Uploaded file is empty.');
   }
@@ -49,13 +73,62 @@ function validateUploadedPdf(
   const header = file.buffer
     .subarray(0, PDF_MAGIC_HEADER.length)
     .toString('ascii');
-  if (header !== PDF_MAGIC_HEADER) {
+  if (header === PDF_MAGIC_HEADER) {
+    return { file, ext: 'pdf' };
+  }
+
+  const lowerName = file.originalname.toLowerCase();
+  if (lowerName.endsWith('.docx')) {
+    if (!hasZipMagicBytes(file.buffer)) {
+      throw new ValidationError(
+        'Invalid DOCX file. File signature does not match a valid DOCX archive.',
+      );
+    }
+    return { file, ext: 'docx' };
+  }
+
+  const isTxt = lowerName.endsWith('.txt');
+  const isMd = lowerName.endsWith('.md') || lowerName.endsWith('.markdown');
+  if (!isTxt && !isMd) {
     throw new ValidationError(
-      'Invalid file type. Only valid PDF files are accepted.',
+      'Invalid file type. Only valid PDF, TXT, Markdown, and DOCX files are accepted.',
     );
   }
 
-  return file;
+  let decoded: string;
+  try {
+    decoded = utf8Decoder.decode(file.buffer);
+  } catch {
+    throw new ValidationError(
+      'Invalid text file. File must be valid UTF-8 text.',
+    );
+  }
+
+  if (hasDisallowedBinaryBytes(decoded)) {
+    throw new ValidationError(
+      'Invalid file type. Binary content is not allowed in text or Markdown files.',
+    );
+  }
+
+  if (decoded.trim().length === 0) {
+    throw new ValidationError('Uploaded file is empty.');
+  }
+
+  return { file, ext: isTxt ? 'txt' : 'md' };
+}
+
+function contentTypeForReference(fileReference: string): string {
+  const lower = fileReference.toLowerCase();
+  if (lower.endsWith('.txt')) {
+    return 'text/plain; charset=utf-8';
+  }
+  if (lower.endsWith('.md')) {
+    return 'text/markdown; charset=utf-8';
+  }
+  if (lower.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  return 'application/pdf';
 }
 
 export interface DocumentsRouterDeps {
@@ -140,7 +213,7 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
     (req: Request, res: Response, next: NextFunction) => {
       void (async () => {
         const userId = req.auth!.userId;
-        const file = validateUploadedPdf(req.file);
+        const { file, ext } = validateUploadedFile(req.file);
 
         const rawBody = req.body as { mode?: unknown } | undefined;
         const rawMode = rawBody?.mode === '' ? undefined : rawBody?.mode;
@@ -193,10 +266,11 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
 
         const versionId = crypto.randomUUID();
 
-        const fileReference = await deps.fileStore.savePdf(
+        const fileReference = await deps.fileStore.saveFile(
           userId,
           versionId,
           file.buffer,
+          ext,
         );
 
         try {
@@ -242,7 +316,7 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
       void (async () => {
         const userId = req.auth!.userId;
         const documentId = parseUuidOrThrowNotFound(req.params.id);
-        const file = validateUploadedPdf(req.file);
+        const { file, ext } = validateUploadedFile(req.file);
 
         const contentHash = crypto
           .createHash('sha256')
@@ -250,10 +324,11 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
           .digest('hex');
         const versionId = crypto.randomUUID();
 
-        const fileReference = await deps.fileStore.savePdf(
+        const fileReference = await deps.fileStore.saveFile(
           userId,
           versionId,
           file.buffer,
+          ext,
         );
 
         try {
@@ -319,13 +394,16 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
           throw new NotFoundError('Document not found');
         }
 
-        const buffer = await deps.fileStore.readPdf(file.fileReference);
+        const buffer = await deps.fileStore.readFile(file.fileReference);
         const safeName = sanitizeDisplayName(file.displayName).replace(
           /"/g,
           '',
         );
 
-        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Type',
+          contentTypeForReference(file.fileReference),
+        );
         res.setHeader(
           'Content-Disposition',
           `attachment; filename="${safeName}"`,
