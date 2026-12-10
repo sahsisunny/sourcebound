@@ -19,3 +19,15 @@ Only real events go here.
 ---
 
 <!-- Entries below -->
+
+## 2026-12-10: Mismatched upload endpoint path between Web client and Express API
+- What I did: Split Slice 2 across two parallel subagents (API Ingestion Engineer and Web Library Engineer). The API mounted `POST /documents/upload`, while the Web client called `POST /documents`.
+- What was wrong: Uploading a PDF from the browser returned `404 Not Found` because the unit test in `apps/web/tests/api.test.ts` mocked `fetch` and ignored the URL argument (`const [, init] = fetchMock.mock.calls[0]`).
+- How it was caught: Running the Playwright E2E suite against the live `docker compose up` stack logged `[browser http error] 404 http://localhost:4000/documents`.
+- Fix: Updated `uploadDocument` in `apps/web/src/lib/api.ts` to call `POST /documents/upload` and asserted the exact URL in `apps/web/tests/api.test.ts`.
+
+## 2026-12-10: Chat UI did not apply server-validated answer on SSE done event
+- What I did: In `apps/web/src/components/ChatWorkspace.tsx`, `onDone` updated `id` and `citations` from the SSE `done` payload, but omitted `content: payload.answer`.
+- What was wrong: Server-side citation rewriting (`[chunk:uuid]` -> `[1]`) and server-side refusal replacement (`INSUFFICIENT_EVIDENCE` -> `"I couldn't find this in your documents."`) were sent in `payload.answer` but ignored by the UI until page reload.
+- How it was caught: Playwright E2E failed waiting for `"I couldn't find this in your documents."` after a refused question, even though the API logs showed `refused: true`.
+- Fix: Updated `onDone` in `apps/web/src/components/ChatWorkspace.tsx` to set `content: payload.answer`.
