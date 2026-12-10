@@ -1,11 +1,12 @@
 "use client";
 
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState } from "react";
+import { AuthSplitLayout } from "../../components/AuthSplitLayout";
 import { ApiError, signup } from "../../lib/api";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
 
 export default function SignupPage() {
@@ -16,6 +17,7 @@ export default function SignupPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -24,7 +26,7 @@ export default function SignupPage() {
     setError(null);
 
     const trimmedEmail = email.trim();
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -50,14 +52,14 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-16">
-      <div className="rounded-lg border border-stone-200 bg-white p-8 shadow-xs">
+    <AuthSplitLayout>
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-xs sm:p-8">
         <header className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
+          <h2 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
             Create account
-          </h1>
-          <p className="text-sm text-stone-600">
-            Start a private Sourcebound document library.
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Start your private Sourcebound document library.
           </p>
         </header>
 
@@ -65,7 +67,7 @@ export default function SignupPage() {
           <div className="space-y-1.5">
             <label
               htmlFor={emailId}
-              className="block text-sm font-medium text-stone-800"
+              className="block text-sm font-medium text-[var(--text-primary)]"
             >
               Email
             </label>
@@ -78,7 +80,7 @@ export default function SignupPage() {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none focus:ring-1 focus:ring-stone-900"
+              className="min-h-[44px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
               placeholder="you@example.com"
             />
           </div>
@@ -86,31 +88,45 @@ export default function SignupPage() {
           <div className="space-y-1.5">
             <label
               htmlFor={passwordId}
-              className="block text-sm font-medium text-stone-800"
+              className="block text-sm font-medium text-[var(--text-primary)]"
             >
               Password
             </label>
-            <input
-              id={passwordId}
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD_LENGTH}
-              required
-              aria-describedby={passwordHintId}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none focus:ring-1 focus:ring-stone-900"
-            />
-            <p id={passwordHintId} className="text-xs text-stone-500">
-              Use at least 8 characters.
+            <div className="relative">
+              <input
+                id={passwordId}
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                aria-describedby={passwordHintId}
+                minLength={MIN_PASSWORD_LENGTH}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="min-h-[44px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pr-12 pl-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute top-1/2 right-1 inline-flex min-h-[38px] min-w-[38px] -translate-y-1/2 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <p id={passwordHintId} className="text-xs text-[var(--text-muted)]">
+              Minimum {MIN_PASSWORD_LENGTH} characters.
             </p>
           </div>
 
           {error ? (
             <p
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              className="rounded-lg border border-red-300/60 bg-red-500/10 px-3.5 py-2.5 text-sm text-[var(--status-danger)]"
             >
               {error}
             </p>
@@ -119,22 +135,29 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "Creating account..." : "Create account"}
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Creating account...
+              </>
+            ) : (
+              "Create account"
+            )}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-stone-600">
+        <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-medium text-stone-900 underline underline-offset-4 hover:text-stone-700"
+            className="font-medium text-[var(--accent)] underline underline-offset-4 hover:text-[var(--accent-hover)]"
           >
             Sign in
           </Link>
         </p>
       </div>
-    </main>
+    </AuthSplitLayout>
   );
 }
