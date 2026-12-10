@@ -28,10 +28,10 @@ services:
       UPLOAD_DIR: /data/uploads
       NODE_ENV: development
       SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me-32chars}
-      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-voyage}
       VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-voyage-4}
       EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1024}

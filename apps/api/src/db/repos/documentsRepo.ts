@@ -856,14 +856,58 @@ export async function deleteDocumentCompletely(
 }
 
 /**
- * Re-queues any ingestion jobs left in 'running' state after an unexpected
+ * Recovers ingestion jobs left in 'running' state after an unexpected
  * worker/container restart so documents do not stay stuck in 'processing'.
+ * Jobs that have already reached maxAttempts are marked 'failed' with a
+ * readable failure reason instead of looping forever.
  */
-export async function resetStaleRunningJobs(pool: pg.Pool): Promise<number> {
-  const res = await pool.query(
-    `UPDATE ingestion_jobs
-     SET status = 'pending', run_after = NOW(), updated_at = NOW()
-     WHERE status = 'running'`,
-  );
-  return res.rowCount ?? 0;
+export async function resetStaleRunningJobs(
+  pool: pg.Pool,
+  maxAttempts = 3,
+): Promise<number> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const exhausted = await client.query<{
+      job_id: string;
+      version_id: string;
+      user_id: string;
+    }>(
+      `UPDATE ingestion_jobs
+       SET status = 'failed',
+           last_error = 'timeout',
+           updated_at = NOW()
+       WHERE status = 'running'
+         AND attempts >= $1
+       RETURNING id AS job_id, version_id, user_id`,
+      [maxAttempts],
+    );
+
+    if (exhausted.rows.length > 0) {
+      const versionIds = exhausted.rows.map((r) => r.version_id);
+      await client.query(
+        `UPDATE document_versions
+         SET status = 'failed',
+             failure_reason = 'Ingestion timed out or was interrupted after multiple attempts. Please retry.'
+         WHERE id = ANY($1::uuid[])
+           AND status = 'processing'`,
+        [versionIds],
+      );
+    }
+
+    const requeued = await client.query(
+      `UPDATE ingestion_jobs
+       SET status = 'pending', run_after = NOW(), updated_at = NOW()
+       WHERE status = 'running'`,
+    );
+
+    await client.query('COMMIT');
+    return exhausted.rows.length + (requeued.rowCount ?? 0);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
