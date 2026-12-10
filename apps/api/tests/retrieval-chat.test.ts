@@ -57,7 +57,7 @@ function parseSseEvents(raw: string): Array<{ event: string; data: unknown }> {
 
 describe('Slice 3: Hybrid Retrieval + Cited Chat', () => {
   let pool: pg.Pool;
-  const embeddingProvider = new FakeEmbeddingProvider(1536);
+  const embeddingProvider = new FakeEmbeddingProvider();
 
   beforeAll(async () => {
     pool = await getTestPool();

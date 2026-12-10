@@ -17,13 +17,13 @@ const envSchema = z
     MAX_PDF_PAGES: z.coerce.number().int().positive().default(300),
     RETRIEVAL_TOP_K: z.coerce.number().int().positive().default(8),
     RETRIEVAL_MIN_SCORE: z.coerce.number().min(0).default(0.0),
-    LLM_PROVIDER: z.enum(['openai', 'fake']).default('fake'),
+    LLM_PROVIDER: z.enum(['openai', 'fake']).optional(),
     LLM_API_KEY: z.string().optional(),
     LLM_MODEL: z.string().min(1).default('gpt-4o-mini'),
-    EMBEDDING_PROVIDER: z.enum(['openai', 'fake']).default('fake'),
-    EMBEDDING_API_KEY: z.string().optional(),
-    EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
-    EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+    EMBEDDING_PROVIDER: z.enum(['voyage', 'fake']).optional(),
+    VOYAGE_API_KEY: z.string().optional(),
+    EMBEDDING_MODEL: z.string().min(1).default('voyage-4'),
+    EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1024),
     PARSE_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   })
   .transform((raw, ctx) => {
@@ -41,6 +41,11 @@ const envSchema = z
 
     return {
       ...raw,
+      LLM_PROVIDER:
+        raw.LLM_PROVIDER ?? (raw.NODE_ENV === 'test' ? 'fake' : 'openai'),
+      EMBEDDING_PROVIDER:
+        raw.EMBEDDING_PROVIDER ??
+        (raw.NODE_ENV === 'test' ? 'fake' : 'voyage'),
       SESSION_SECRET: secret && secret.length > 0 ? secret : DEV_SESSION_SECRET,
     };
   });

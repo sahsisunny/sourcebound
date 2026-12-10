@@ -41,3 +41,4 @@ EMEA Marcus Chen 96 $12,750,000
 ## Decision
 
 **`pdfjs-dist` (`6.5.438`)** is chosen (`ADR-1`). `pdf2json` is disqualified because it hangs on corrupt and encrypted PDFs. `unpdf` loses column boundaries on multi-word cells (`North America`), whereas `pdfjs-dist` gives exact `(x, y)` coordinates per page so our chunker can reconstruct Markdown tables cleanly and distinguish `InvalidPDFException`, `PasswordException`, and zero-text scanned PDFs.
+

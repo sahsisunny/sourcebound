@@ -61,6 +61,7 @@ export async function processNextJob(
 
     const embeddings = await deps.embeddingProvider.embed(
       chunks.map((c) => c.text),
+      'document',
     );
     const chunksWithEmbeddings = chunks.map((chunk, idx) => {
       const embedding = embeddings[idx];

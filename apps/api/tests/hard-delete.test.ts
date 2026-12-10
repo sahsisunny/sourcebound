@@ -107,7 +107,7 @@ describe('Slice 5: Hard Delete + Account Delete', () => {
   let app: Express;
   let tempDir: string;
   let fileStore: LocalFileStore;
-  const embeddingProvider = new FakeEmbeddingProvider(1536);
+  const embeddingProvider = new FakeEmbeddingProvider();
 
   beforeAll(async () => {
     pool = await getTestPool();

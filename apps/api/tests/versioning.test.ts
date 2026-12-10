@@ -79,7 +79,7 @@ describe('Slice 4: Document Versioning', () => {
   let app: Express;
   let tempDir: string;
   let fileStore: LocalFileStore;
-  const embeddingProvider = new FakeEmbeddingProvider(1536);
+  const embeddingProvider = new FakeEmbeddingProvider();
 
   beforeAll(async () => {
     pool = await getTestPool();

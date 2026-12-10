@@ -796,3 +796,16 @@ export async function deleteDocumentCompletely(
     client.release();
   }
 }
+
+/**
+ * Re-queues any ingestion jobs left in 'running' state after an unexpected
+ * worker/container restart so documents do not stay stuck in 'processing'.
+ */
+export async function resetStaleRunningJobs(pool: pg.Pool): Promise<number> {
+  const res = await pool.query(
+    `UPDATE ingestion_jobs
+     SET status = 'pending', run_after = NOW(), updated_at = NOW()
+     WHERE status = 'running'`,
+  );
+  return res.rowCount ?? 0;
+}

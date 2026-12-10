@@ -246,3 +246,4 @@ await generateScannedPdf();
 await generateInjectionPdf();
 await generateBadFiles();
 console.log('Generated all fixtures in fixtures/');
+

@@ -38,9 +38,9 @@ Status: Decided by agent, unreviewed (autonomous build run)
   1. **OpenAI API** (`gpt-4o-mini` for chat, `text-embedding-3-small` 1536-dim for embeddings).
   2. **Google Gemini API Paid Tier** (`gemini-2.5-flash` + `gemini-embedding-001`) — must be Paid Tier (free tier trains on data outside EEA/UK/CH); 55-day abuse log retention.
   3. **Anthropic Claude API** (`claude-3-5-haiku` / `claude-sonnet-4-5`) — no native embedding model, requires a second provider.
-- **Decision (Decided by agent, unreviewed):** OpenAI API (`gpt-4o-mini` + `text-embedding-3-small`, behind an `LlmProvider` / `EmbeddingProvider` interface with a deterministic fake provider for offline/CI tests).
-- **Why:** Single provider/key for both embeddings and streaming chat; OpenAI API policy (since March 1, 2023) does not train on API data by default and retains abuse-monitoring logs for up to 30 days (unless Zero Data Retention is enabled).
-- **What we give up:** Document chunks and queries leave our server to OpenAI (30-day abuse-log retention unless ZDR is approved), and `gpt-4o-mini` has lower reasoning ceiling than frontier models on complex multi-table synthesis.
+- **Decision (Updated per user config):** **Voyage AI (`voyage-4`, `1024` dims)** for embeddings (`EMBEDDING_PROVIDER=voyage`) paired with **OpenAI (`gpt-4o-mini`)** or `fake` for chat (`LLM_PROVIDER`), both behind `EmbeddingProvider` / `LlmProvider` interfaces.
+- **Why:** User has a Voyage AI free account (`voyage-4` supports `output_dimension: 1024` and `input_type: "document" | "query"`). OpenAI `gpt-4o-mini` remains the recommended chat LLM (no training on API data by default, 30-day abuse retention).
+- **What we give up:** Under Voyage AI's **default** Terms of Service (including free accounts without a payment method / opt-out), submitted Customer Content may be used by Voyage AI to improve services and train models; opting out requires an Organization Admin with a payment method on file (Organization → Terms of Service). Disclosed in `README.md`.
 
 ---
 
@@ -130,4 +130,14 @@ Status: Decided by agent, unreviewed (autonomous build run)
 - **Decision:** Root `docker-compose.yml` with three services: `db` (`pgvector/pgvector:pg16` with healthcheck and persistent volume), `api` (`apps/api` running migrations, Express, and ingestion worker with `/data/uploads` volume), and `web` (`apps/web` Next.js App Router).
 - **Why:** One command (`docker compose up`) brings up the entire working app consistently on macOS/Linux.
 - **What we give up:** Slightly slower image build on first run compared to running Node directly on host.
+
+---
+
+## ADR-11: UI icons and accessibility audit tooling (`ui-v2`)
+
+- **Context:** The UI v2 redesign requires crisp monochrome icons and automated WCAG AA accessibility verification in Playwright E2E.
+- **Options considered:** Hand-rolled inline SVGs everywhere vs `lucide-react`; manual a11y checks vs `@axe-core/playwright`.
+- **Decision:** Add `lucide-react` in `apps/web` for tree-shaken SVG icons and `@axe-core/playwright` in `e2e/` for automated WCAG AA audits.
+- **Why:** Zero runtime network requests (CSP-safe), consistent stroke icons, and repeatable automated accessibility gating.
+- **What we give up:** Two small, well-maintained dependencies.
 

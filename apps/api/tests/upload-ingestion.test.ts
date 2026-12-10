@@ -22,7 +22,7 @@ async function drainIngestionQueue(
   fileStore: LocalFileStore,
   opts: { maxPages?: number; parseTimeoutMs?: number } = {},
 ): Promise<number> {
-  const embeddingProvider = new FakeEmbeddingProvider(1536);
+  const embeddingProvider = new FakeEmbeddingProvider();
   let count = 0;
   while (
     await processNextJob({

@@ -31,3 +31,9 @@ Only real events go here.
 - What was wrong: Server-side citation rewriting (`[chunk:uuid]` -> `[1]`) and server-side refusal replacement (`INSUFFICIENT_EVIDENCE` -> `"I couldn't find this in your documents."`) were sent in `payload.answer` but ignored by the UI until page reload.
 - How it was caught: Playwright E2E failed waiting for `"I couldn't find this in your documents."` after a refused question, even though the API logs showed `refused: true`.
 - Fix: Updated `onDone` in `apps/web/src/components/ChatWorkspace.tsx` to set `content: payload.answer`.
+
+## 2026-12-10: Interrupted ingestion jobs stayed stuck in 'running' and caused infinite UI polling
+- What I did: `claimNextIngestionJob` only claimed `status = 'pending'` jobs, and `index.ts` did not recover `status = 'running'` jobs on startup.
+- What was wrong: Restarting the API container mid-ingestion left a job stuck in `'running'` and its document in `'processing'`, causing `DocumentLibrary` to poll `GET /documents` every 1.5s indefinitely.
+- How it was caught: User noticed repeated `GET /documents` calls in the browser network tab.
+- Fix: Added `resetStaleRunningJobs(pool)` in `apps/api/src/db/repos/documentsRepo.ts` and called it on startup in `apps/api/src/index.ts`.

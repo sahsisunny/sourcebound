@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
+import { ServiceUnavailableError } from '../lib/errors.js';
 
 export interface StreamAnswerInput {
   systemPrompt: string;
@@ -281,20 +282,51 @@ export class FakeLlmProvider implements LlmProvider {
   }
 }
 
-/**
- * Creates the configured LlmProvider from validated environment config.
- */
-export function createLlmProvider(env: Env): LlmProvider {
-  if (env.LLM_PROVIDER === 'openai') {
-    const apiKey = env.LLM_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error('LLM_API_KEY is required when LLM_PROVIDER is "openai"');
-    }
-    return new OpenAiLlmProvider({
-      apiKey,
-      model: env.LLM_MODEL,
-    });
+export class UnconfiguredLlmProvider implements LlmProvider {
+  private readonly message: string;
+
+  constructor(
+    message = 'Model not configured: please set LLM_API_KEY in .env.',
+  ) {
+    this.message = message;
   }
 
-  return new FakeLlmProvider();
+  public streamAnswer(): AsyncIterable<string> {
+    const message = this.message;
+    return {
+      [Symbol.asyncIterator](): AsyncIterator<string> {
+        return {
+          next: () =>
+            Promise.reject(
+              new ServiceUnavailableError(message, 'MODEL_NOT_CONFIGURED'),
+            ),
+        };
+      },
+    };
+  }
+}
+
+/**
+ * Creates the configured LlmProvider from validated environment config.
+ * FakeLlmProvider is only permitted when NODE_ENV=test.
+ */
+export function createLlmProvider(env: Env): LlmProvider {
+  if (env.LLM_PROVIDER === 'fake') {
+    if (env.NODE_ENV !== 'test') {
+      throw new Error('FakeLlmProvider is only allowed when NODE_ENV=test');
+    }
+    return new FakeLlmProvider();
+  }
+
+  const apiKey = env.LLM_API_KEY?.trim();
+  if (!apiKey) {
+    return new UnconfiguredLlmProvider(
+      'Model not configured: please set LLM_API_KEY in .env.',
+    );
+  }
+
+  return new OpenAiLlmProvider({
+    apiKey,
+    model: env.LLM_MODEL,
+  });
 }

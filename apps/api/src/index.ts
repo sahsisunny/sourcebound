@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { getEnv } from './config/env.js';
 import { runMigrations } from './db/migrate.js';
 import { getPool } from './db/pool.js';
+import { resetStaleRunningJobs } from './db/repos/documentsRepo.js';
 import { createEmbeddingProvider } from './providers/embeddings.js';
 import { createLlmProvider } from './providers/llm.js';
 import { LocalFileStore } from './storage/localStore.js';
@@ -44,6 +45,10 @@ async function main(): Promise<void> {
   const pool = getPool();
 
   await runMigrationsWithRetry(pool);
+  const resetCount = await resetStaleRunningJobs(pool);
+  if (resetCount > 0) {
+    console.log(`Re-queued ${resetCount} stale ingestion job(s)`);
+  }
 
   const fileStore = new LocalFileStore(env.UPLOAD_DIR);
   const embeddingProvider = createEmbeddingProvider(env);

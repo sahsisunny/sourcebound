@@ -102,9 +102,10 @@ Run via `npx --prefix apps/api tsx research/eval.ts` (full output in [docs/repor
 
 ## 7. Provider Data Handling & Retention
 
-When configured with **OpenAI API** (`ADR-3`):
-- **Training:** OpenAI does **not** train on API inputs or outputs by default (policy since March 1, 2023).
-- **Retention:** By default, OpenAI retains API inputs/outputs for **up to 30 days** in abuse-monitoring logs unless your organization has approved Zero Data Retention (ZDR).
+- **Voyage AI (`voyage-4` embeddings, only supported real embedding provider):**
+  - **Free-tier limits (no payment method on file):** **3 RPM** (requests per minute), **10,000 TPM** (tokens per minute), and 200M free initial tokens. To stay within these limits, `VoyageEmbeddingProvider` batches chunks under ~8,000 estimated tokens per request, paces multi-batch requests, and retries HTTP `429` responses. Large multi-hundred-page PDFs will ingest slowly on a free account unless a payment method is added (which raises limits to Usage Tier 1: 2,000 RPM).
+  - **Privacy / training terms:** By default under Voyage AI's Terms of Service (including free accounts without a payment method on file), submitted text may be used by Voyage AI to improve services and train models. Opting out (Zero Data Retention) requires an Organization Admin with a valid payment method on file under **Organization → Terms of Service**.
+- **OpenAI API (`gpt-4o-mini` chat):** OpenAI does **not** train on API inputs or outputs by default (policy since March 1, 2023), and retains API inputs/outputs for **up to 30 days** in abuse-monitoring logs unless Zero Data Retention (ZDR) is approved.
 - **Local / Fake mode:** When `LLM_PROVIDER=fake` and `EMBEDDING_PROVIDER=fake`, zero document data leaves the container.
 - **Application logs:** Document content, chunk text, questions, and answers are never logged (`PRIV-6`).
 
