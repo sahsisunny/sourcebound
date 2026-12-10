@@ -1,25 +1,37 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import type pg from 'pg';
+import { ZodError } from 'zod';
 import { getEnv } from './config/env.js';
+import { AppError } from './lib/errors.js';
+import { logError } from './lib/logger.js';
+import { createCsrfMiddleware } from './middleware/csrf.js';
+import { createAuthRouter } from './routes/auth.js';
 
 export interface AppDeps {
   checkDb: () => Promise<boolean>;
+  pool?: pg.Pool;
+  webOrigin?: string;
+  isProd?: boolean;
+  enableRateLimit?: boolean;
 }
 
 /**
- * Creates and configures the Express application with health check and central
- * error handling.
+ * Creates and configures the Express application with health check, optional
+ * auth/CSRF middleware, and central error handling.
  */
 export function createApp(deps: AppDeps): express.Express {
   const env = getEnv();
+  const webOrigin = deps.webOrigin ?? env.WEB_ORIGIN;
+  const isProd = deps.isProd ?? env.NODE_ENV === 'production';
   const app = express();
 
   app.use(express.json());
   app.use(cookieParser());
   app.use(
     cors({
-      origin: env.WEB_ORIGIN,
+      origin: webOrigin,
       credentials: true,
     }),
   );
@@ -40,8 +52,37 @@ export function createApp(deps: AppDeps): express.Express {
     res.status(503).json({ status: 'degraded', db: 'disconnected' });
   });
 
+  if (deps.pool) {
+    app.use(createCsrfMiddleware(webOrigin));
+    app.use(
+      '/auth',
+      createAuthRouter({
+        pool: deps.pool,
+        isProd,
+        enableRateLimit: deps.enableRateLimit,
+      }),
+    );
+  }
+
   // Central error handler: never leak stack traces or internal details
-  app.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof AppError) {
+      res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return;
+    }
+
+    if (err instanceof ZodError) {
+      const firstIssue = err.issues[0];
+      res.status(400).json({
+        error: firstIssue ? firstIssue.message : 'Invalid request payload',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    logError('http.unhandled_error', {
+      name: err instanceof Error ? err.name : 'UnknownError',
+    });
     res.status(500).json({ error: 'Internal server error' });
   });
 

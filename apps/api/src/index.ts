@@ -42,6 +42,10 @@ async function main(): Promise<void> {
   await runMigrationsWithRetry(pool);
 
   const app = createApp({
+    pool,
+    webOrigin: env.WEB_ORIGIN,
+    isProd: env.NODE_ENV === 'production',
+    enableRateLimit: true,
     checkDb: async () => {
       try {
         await pool.query('SELECT 1');

@@ -1,0 +1,60 @@
+
+> typecheck
+> npm run typecheck --workspaces
+
+
+> typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @sourcebound/web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> lint
+> eslint apps/
+
+
+> test
+> npm run test --workspaces
+
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/api
+
+ ✓ tests/health.test.ts (3 tests) 23ms
+{"level":"info","ts":"2026-12-10T11:24:34.356Z","event":"auth.signup","userId":"6710ffe5-4230-4e43-994b-919d12124408","sessionId":"de1ed340-e1da-4f5f-8a93-77838de3764e"}
+{"level":"info","ts":"2026-12-10T11:24:34.437Z","event":"auth.signup","userId":"c705822a-098e-4f01-9801-cb530b1afbda","sessionId":"31e66f80-8af0-4e16-a4ec-d4c592c91512"}
+{"level":"info","ts":"2026-12-10T11:24:34.592Z","event":"auth.signup","userId":"eb15bcbb-b821-496d-9d0d-f4d59f5786dd","sessionId":"8f1a8d7b-7a2d-4323-bc08-f1767f52f20f"}
+{"level":"info","ts":"2026-12-10T11:24:34.668Z","event":"auth.signup","userId":"0ca75077-2682-418c-bdcd-c0cca74bae99","sessionId":"352661d1-62da-4b92-aad4-26b7df49f4d1"}
+{"level":"info","ts":"2026-12-10T11:24:34.674Z","event":"auth.logout","userId":"0ca75077-2682-418c-bdcd-c0cca74bae99","sessionId":"352661d1-62da-4b92-aad4-26b7df49f4d1"}
+{"level":"info","ts":"2026-12-10T11:24:34.748Z","event":"auth.signup","userId":"21fa3922-0630-49fc-948b-8ed86015fada","sessionId":"d7e1fed0-78bb-41cd-bcbc-858b26035982"}
+{"level":"info","ts":"2026-12-10T11:24:34.894Z","event":"auth.login","userId":"21fa3922-0630-49fc-948b-8ed86015fada","sessionId":"cc3eb001-e5a9-4599-bfe0-37f7b0bae68c"}
+{"level":"info","ts":"2026-12-10T11:24:35.187Z","event":"auth.signup","userId":"97597f2b-d351-4b67-8150-633f377859b9","sessionId":"889de5e6-fbd3-4ad5-a7ef-cb788b2a31ed"}
+{"level":"info","ts":"2026-12-10T11:24:35.263Z","event":"auth.signup","userId":"dace11b2-94ae-4653-8d8a-04e4c0b25196","sessionId":"80494f3a-ea56-4f62-a52f-f92fd00aab4a"}
+{"level":"info","ts":"2026-12-10T11:24:35.268Z","event":"auth.logout","userId":"97597f2b-d351-4b67-8150-633f377859b9","sessionId":"889de5e6-fbd3-4ad5-a7ef-cb788b2a31ed"}
+ ✓ tests/auth-isolation.test.ts (9 tests) 1033ms
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  16:54:33
+   Duration  1.45s (transform 72ms, setup 0ms, collect 368ms, tests 1.06s, environment 0ms, prepare 88ms)
+
+
+> @sourcebound/web@0.1.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/sunnysahsi/Desktop/assignment/apps/web
+
+ ✓ tests/page.test.ts (2 tests) 1ms
+ ✓ tests/api.test.ts (5 tests) 7ms
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  16:54:35
+   Duration  217ms (transform 36ms, setup 0ms, collect 43ms, tests 8ms, environment 0ms, prepare 78ms)
+
