@@ -12,6 +12,7 @@ import { z } from 'zod';
 import {
   createDocumentWithVersion,
   createNewVersionForDocument,
+  deleteDocumentCompletely,
   findDocumentByDisplayName,
   getActiveVersionFile,
   getDocumentById,
@@ -23,7 +24,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../lib/errors.js';
-import { logInfo } from '../lib/logger.js';
+import { logError, logInfo } from '../lib/logger.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import {
   type LocalFileStore,
@@ -341,6 +342,41 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
       })().catch(next);
     },
   );
+
+  router.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
+    void (async () => {
+      const userId = req.auth!.userId;
+      const documentId = parseUuidOrThrowNotFound(req.params.id);
+      const deleted = await deleteDocumentCompletely(
+        deps.pool,
+        userId,
+        documentId,
+      );
+      if (!deleted) {
+        throw new NotFoundError('Document not found');
+      }
+
+      try {
+        for (const ref of deleted.fileReferences) {
+          await deps.fileStore.deleteFileWithRetry(ref);
+        }
+      } catch (err) {
+        logError('document.delete_file_failed', {
+          documentId,
+          userId,
+          errorName: err instanceof Error ? err.name : 'UnknownError',
+        });
+        res.status(500).json({
+          error:
+            'Document removed from library, but file deletion failed. Please retry.',
+        });
+        return;
+      }
+
+      logInfo('document.deleted', { documentId, userId });
+      res.status(204).send();
+    })().catch(next);
+  });
 
   return router;
 }

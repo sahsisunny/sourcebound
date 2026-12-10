@@ -12,6 +12,7 @@ import { z } from 'zod';
 import {
   createSession,
   createUser,
+  deleteAccountCompletely,
   deleteSessionByTokenHash,
   findUserByEmail,
 } from '../db/repos/authRepo.js';
@@ -22,6 +23,7 @@ import {
   hashToken,
   SESSION_COOKIE,
 } from '../middleware/auth.js';
+import type { LocalFileStore } from '../storage/localStore.js';
 
 const BCRYPT_ROUNDS = 10;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -45,6 +47,7 @@ export interface AuthRouterDeps {
   pool: pg.Pool;
   isProd: boolean;
   enableRateLimit?: boolean;
+  fileStore?: LocalFileStore;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -208,6 +211,35 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       user: { id: auth.userId, email: auth.email },
     });
   });
+
+  router.delete(
+    '/account',
+    requireAuth,
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const auth = req.auth;
+        if (!auth) {
+          throw new UnauthorizedError('Authentication required');
+        }
+
+        const { fileReferences } = await deleteAccountCompletely(
+          deps.pool,
+          auth.userId,
+        );
+
+        if (deps.fileStore) {
+          for (const ref of fileReferences) {
+            await deps.fileStore.deleteFileWithRetry(ref);
+          }
+        }
+
+        res.clearCookie(SESSION_COOKIE, { path: '/' });
+        logInfo('auth.account_deleted', { userId: auth.userId });
+
+        res.status(204).send();
+      })().catch(next);
+    },
+  );
 
   return router;
 }

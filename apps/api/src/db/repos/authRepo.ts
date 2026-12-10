@@ -161,3 +161,48 @@ export async function deleteSessionByTokenHash(
     [userId, tokenHash],
   );
 }
+
+export interface DeleteAccountResult {
+  fileReferences: string[];
+}
+
+/**
+ * Hard-deletes a user account and all associated data (messages, conversations,
+ * chunks, ingestion jobs, document versions, documents, sessions, and user row)
+ * in a single transaction, returning all stored file references to remove from disk.
+ */
+export async function deleteAccountCompletely(
+  pool: pg.Pool,
+  userId: string,
+): Promise<DeleteAccountResult> {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const versionResult = await client.query<{ file_reference: string }>(
+      `SELECT file_reference
+       FROM document_versions
+       WHERE user_id = $1`,
+      [userId],
+    );
+    const fileReferences = versionResult.rows.map((row) => row.file_reference);
+
+    await client.query(`DELETE FROM messages WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM conversations WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM chunks WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM ingestion_jobs WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM document_versions WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM documents WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM users WHERE id = $1`, [userId]);
+
+    await client.query('COMMIT');
+    return { fileReferences };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

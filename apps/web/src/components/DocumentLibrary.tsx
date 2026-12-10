@@ -11,6 +11,7 @@ import {
 import {
   ApiError,
   type DocumentItem,
+  deleteDocument,
   listDocuments,
   retryDocument,
   uploadDocument,
@@ -19,6 +20,7 @@ import {
 
 export interface DocumentLibraryProps {
   onReadyCountChange?: (count: number) => void;
+  onDocumentDeleted?: () => void;
 }
 
 const POLL_INTERVAL_MS = 1500;
@@ -46,9 +48,12 @@ const STATUS_BADGE_STYLES: Record<
  */
 export function DocumentLibrary({
   onReadyCountChange,
+  onDocumentDeleted,
 }: DocumentLibraryProps) {
   const fileInputId = useId();
   const versionFileInputId = useId();
+  const deleteDialogTitleId = useId();
+  const deleteDialogDescId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const versionFileInputRef = useRef<HTMLInputElement | null>(null);
   const versionTargetDocIdRef = useRef<string | null>(null);
@@ -60,6 +65,10 @@ export function DocumentLibrary({
     null,
   );
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<DocumentItem | null>(
+    null,
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicateConflict, setDuplicateConflict] = useState<{
@@ -255,6 +264,33 @@ export function DocumentLibrary({
       }
     } finally {
       setRetryingId(null);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!confirmDeleteDoc) {
+      return;
+    }
+
+    const target = confirmDeleteDoc;
+    setError(null);
+    setDeletingId(target.id);
+
+    try {
+      await deleteDocument(target.id);
+      const updated = await listDocuments();
+      setDocuments(updated);
+      setConfirmDeleteDoc(null);
+      onDocumentDeleted?.();
+    } catch (err: unknown) {
+      setConfirmDeleteDoc(null);
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to delete document. Please try again.");
+      }
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -462,12 +498,21 @@ export function DocumentLibrary({
                       <button
                         type="button"
                         onClick={() => void handleRetry(doc.id)}
-                        disabled={retryingId === doc.id}
+                        disabled={retryingId === doc.id || deletingId === doc.id}
                         className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {retryingId === doc.id ? "Retrying…" : "Retry"}
                       </button>
                     ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteDoc(doc)}
+                      disabled={deletingId === doc.id}
+                      className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               </li>
@@ -475,6 +520,51 @@ export function DocumentLibrary({
           })}
         </ul>
       )}
+
+      {confirmDeleteDoc ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={deleteDialogTitleId}
+            aria-describedby={deleteDialogDescId}
+            className="w-full max-w-md rounded-lg border border-stone-200 bg-white p-6 shadow-lg"
+          >
+            <h2
+              id={deleteDialogTitleId}
+              className="text-base font-semibold text-stone-900"
+            >
+              Delete document
+            </h2>
+            <p
+              id={deleteDialogDescId}
+              className="mt-2 text-sm text-stone-600"
+            >
+              Delete &apos;{confirmDeleteDoc.displayName}&apos;? This is
+              permanent and will remove the file, all versions, and any chat
+              answers citing it.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDoc(null)}
+                disabled={deletingId !== null}
+                className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDelete()}
+                disabled={deletingId !== null}
+                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deletingId !== null ? "Deleting…" : "Delete permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -662,3 +662,137 @@ export async function failIngestionJob(
     [jobId, errorMsg],
   );
 }
+
+export interface DeleteDocumentResult {
+  fileReferences: string[];
+}
+
+/**
+ * Hard-deletes a document, its versions, chunks, ingestion jobs, citing messages
+ * (and their immediately preceding user prompt), and empty conversations in one
+ * transaction scoped to userId. Returns null if the document is not owned by userId.
+ */
+export async function deleteDocumentCompletely(
+  pool: pg.Pool,
+  userId: string,
+  documentId: string,
+): Promise<DeleteDocumentResult | null> {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const docResult = await client.query<{ id: string }>(
+      `SELECT id
+       FROM documents
+       WHERE id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [documentId, userId],
+    );
+    if (!docResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const versionResult = await client.query<{
+      id: string;
+      file_reference: string;
+    }>(
+      `SELECT id, file_reference
+       FROM document_versions
+       WHERE document_id = $1 AND user_id = $2`,
+      [documentId, userId],
+    );
+    const versionIds = versionResult.rows.map((row) => row.id);
+    const fileReferences = versionResult.rows.map((row) => row.file_reference);
+
+    const citingMessages = await client.query<{
+      id: string;
+      conversation_id: string;
+      created_at: Date;
+    }>(
+      `SELECT id, conversation_id, created_at
+       FROM messages
+       WHERE user_id = $1
+         AND citations @> $2::jsonb`,
+      [userId, JSON.stringify([{ documentId }])],
+    );
+
+    const messageIdsToDelete = new Set<string>();
+    for (const msg of citingMessages.rows) {
+      messageIdsToDelete.add(msg.id);
+
+      const prevUserMsg = await client.query<{ id: string }>(
+        `SELECT id
+         FROM messages
+         WHERE conversation_id = $1
+           AND user_id = $2
+           AND role = 'user'
+           AND created_at <= $3
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [msg.conversation_id, userId, msg.created_at],
+      );
+      const userMsgId = prevUserMsg.rows[0]?.id;
+      if (userMsgId) {
+        messageIdsToDelete.add(userMsgId);
+      }
+    }
+
+    if (messageIdsToDelete.size > 0) {
+      await client.query(
+        `DELETE FROM messages
+         WHERE user_id = $1
+           AND id = ANY($2::uuid[])`,
+        [userId, Array.from(messageIdsToDelete)],
+      );
+
+      await client.query(
+        `DELETE FROM conversations c
+         WHERE c.user_id = $1
+           AND NOT EXISTS (
+             SELECT 1
+             FROM messages m
+             WHERE m.conversation_id = c.id
+               AND m.user_id = c.user_id
+           )`,
+        [userId],
+      );
+    }
+
+    await client.query(
+      `DELETE FROM chunks
+       WHERE document_id = $1 AND user_id = $2`,
+      [documentId, userId],
+    );
+
+    if (versionIds.length > 0) {
+      await client.query(
+        `DELETE FROM ingestion_jobs
+         WHERE user_id = $1
+           AND version_id = ANY($2::uuid[])`,
+        [userId, versionIds],
+      );
+    }
+
+    await client.query(
+      `DELETE FROM document_versions
+       WHERE document_id = $1 AND user_id = $2`,
+      [documentId, userId],
+    );
+
+    await client.query(
+      `DELETE FROM documents
+       WHERE id = $1 AND user_id = $2`,
+      [documentId, userId],
+    );
+
+    await client.query('COMMIT');
+    return { fileReferences };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

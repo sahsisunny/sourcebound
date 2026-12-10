@@ -38,14 +38,19 @@ function isAbortError(err: unknown): boolean {
   );
 }
 
+export interface ChatWorkspaceProps {
+  refreshKey?: number;
+}
+
 /**
  * Interactive chat workspace with streaming answers, stop control,
  * clickable citation chips, and a citation inspection panel.
  */
-export function ChatWorkspace() {
+export function ChatWorkspace({ refreshKey = 0 }: ChatWorkspaceProps) {
   const questionInputId = useId();
   const conversationSelectId = useId();
   const abortControllerRef = useRef<AbortController | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
@@ -61,13 +66,44 @@ export function ChatWorkspace() {
     index: number;
   } | null>(null);
 
+  activeConversationIdRef.current = activeConversationId;
+
   useEffect(() => {
     let active = true;
 
     listConversations()
-      .then((list) => {
-        if (active) {
-          setConversations(list);
+      .then(async (list) => {
+        if (!active) {
+          return;
+        }
+        setConversations(list);
+
+        if (refreshKey === 0) {
+          return;
+        }
+
+        setSelectedCitation(null);
+        const currentId = activeConversationIdRef.current;
+        if (!currentId) {
+          return;
+        }
+
+        if (!list.some((conv) => conv.id === currentId)) {
+          setActiveConversationId(null);
+          setMessages([]);
+          return;
+        }
+
+        try {
+          const detail = await getConversation(currentId);
+          if (active) {
+            setMessages(detail.messages);
+          }
+        } catch {
+          if (active) {
+            setActiveConversationId(null);
+            setMessages([]);
+          }
         }
       })
       .catch(() => {
@@ -78,7 +114,7 @@ export function ChatWorkspace() {
       active = false;
       abortControllerRef.current?.abort();
     };
-  }, []);
+  }, [refreshKey]);
 
   async function handleSelectConversation(id: string) {
     if (!id) {

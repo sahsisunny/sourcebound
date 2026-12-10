@@ -94,4 +94,26 @@ export class LocalFileStore {
       }
     }
   }
+
+  public async deleteFileWithRetry(
+    fileReference: string,
+    maxAttempts = 3,
+  ): Promise<void> {
+    const attempts = Math.max(1, maxAttempts);
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        await this.deleteFile(fileReference);
+        return;
+      } catch (err) {
+        lastError = err;
+        if (attempt < attempts) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+    }
+
+    throw lastError;
+  }
 }

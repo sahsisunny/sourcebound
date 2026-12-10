@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   apiFetch,
+  deleteAccount,
+  deleteDocument,
   getMe,
   listDocuments,
   login,
@@ -265,6 +267,38 @@ describe("api client", () => {
       "http://localhost:4000/documents/doc-5/versions",
       expect.objectContaining({
         method: "POST",
+        credentials: "include",
+      }),
+    );
+  });
+
+  it("deletes a document via DELETE /documents/:id", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(deleteDocument("doc-6")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:4000/documents/doc-6",
+      expect.objectContaining({
+        method: "DELETE",
+        credentials: "include",
+      }),
+    );
+  });
+
+  it("deletes the current account via DELETE /auth/account", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(deleteAccount()).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:4000/auth/account",
+      expect.objectContaining({
+        method: "DELETE",
         credentials: "include",
       }),
     );

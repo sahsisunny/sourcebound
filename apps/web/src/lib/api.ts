@@ -302,6 +302,13 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * Permanently deletes the authenticated user's account and all associated data.
+ */
+export async function deleteAccount(): Promise<void> {
+  await apiFetch<void>("/auth/account", { method: "DELETE" });
+}
+
+/**
  * Lists all documents owned by the authenticated user.
  */
 export async function listDocuments(): Promise<DocumentItem[]> {
@@ -355,6 +362,15 @@ export async function uploadNewVersion(
 export async function retryDocument(id: string): Promise<void> {
   await apiFetch<void>(`/documents/${encodeURIComponent(id)}/retry`, {
     method: "POST",
+  });
+}
+
+/**
+ * Permanently deletes a document and all its versions, chunks, and citing answers.
+ */
+export async function deleteDocument(id: string): Promise<void> {
+  await apiFetch<void>(`/documents/${encodeURIComponent(id)}`, {
+    method: "DELETE",
   });
 }
 

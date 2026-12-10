@@ -67,6 +67,7 @@ export function createApp(deps: AppDeps): express.Express {
   });
 
   if (deps.pool) {
+    const fileStore = deps.fileStore ?? new LocalFileStore(env.UPLOAD_DIR);
     app.use(createCsrfMiddleware(webOrigin));
     app.use(
       '/auth',
@@ -74,13 +75,14 @@ export function createApp(deps: AppDeps): express.Express {
         pool: deps.pool,
         isProd,
         enableRateLimit: deps.enableRateLimit,
+        fileStore,
       }),
     );
     app.use(
       '/documents',
       createDocumentsRouter({
         pool: deps.pool,
-        fileStore: deps.fileStore ?? new LocalFileStore(env.UPLOAD_DIR),
+        fileStore,
         maxUploadMb: deps.maxUploadMb ?? env.MAX_UPLOAD_MB,
         enableRateLimit: deps.enableRateLimit,
       }),
