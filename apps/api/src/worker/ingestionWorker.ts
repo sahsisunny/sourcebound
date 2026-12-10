@@ -84,6 +84,7 @@ export async function processNextJob(
   try {
     await withTimeout(
       (async () => {
+        const parseStartedAt = Date.now();
         await updateVersionProgress(
           deps.pool,
           job.userId,
@@ -95,6 +96,13 @@ export async function processNextJob(
         const parsed = await parsePdfBuffer(buffer, {
           maxPages: deps.maxPages,
           timeoutMs: deps.parseTimeoutMs,
+        });
+        logInfo('ingestion.parsed', {
+          jobId: job.jobId,
+          documentId: job.documentId,
+          versionId: job.versionId,
+          pageCount: parsed.pageCount,
+          durationMs: Date.now() - parseStartedAt,
         });
 
         await updateVersionProgress(
@@ -111,7 +119,14 @@ export async function processNextJob(
             'No readable text found. This appears to be a scanned or image-only PDF.',
           );
         }
+        logInfo('ingestion.chunked', {
+          jobId: job.jobId,
+          documentId: job.documentId,
+          versionId: job.versionId,
+          chunkCount: chunks.length,
+        });
 
+        const embedStartedAt = Date.now();
         await updateVersionProgress(
           deps.pool,
           job.userId,
@@ -133,6 +148,13 @@ export async function processNextJob(
             );
           },
         );
+        logInfo('ingestion.embedded', {
+          jobId: job.jobId,
+          documentId: job.documentId,
+          versionId: job.versionId,
+          embeddingCount: embeddings.length,
+          durationMs: Date.now() - embedStartedAt,
+        });
         await updateVersionProgress(
           deps.pool,
           job.userId,

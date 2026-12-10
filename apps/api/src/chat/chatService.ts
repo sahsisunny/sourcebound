@@ -232,6 +232,7 @@ export async function answerQuestionStream(
     validated = { answer: GREETING_REPLY, citations: [] };
     onToken(GREETING_REPLY);
   } else {
+    const retrievalStartedAt = Date.now();
     const [queryEmbedding] = await embeddingProvider.embed([question], 'query');
     if (!queryEmbedding) {
       throw new Error('Failed to generate query embedding');
@@ -244,6 +245,21 @@ export async function answerQuestionStream(
       documentId,
     });
     retrievedCount = retrievedChunks.length;
+    logInfo('chat.retrieval_completed', {
+      userId,
+      conversationId,
+      documentId: documentId ?? 'all',
+      retrievedCount,
+      topVecScore:
+        retrievedChunks.length > 0
+          ? Math.max(...retrievedChunks.map((c) => c.vecScore))
+          : 0,
+      topFtsScore:
+        retrievedChunks.length > 0
+          ? Math.max(...retrievedChunks.map((c) => c.ftsScore))
+          : 0,
+      durationMs: Date.now() - retrievalStartedAt,
+    });
 
     if (isRetrievalBelowThreshold(retrievedChunks, minScore)) {
       validated = { answer: REFUSAL_MESSAGE, citations: [] };

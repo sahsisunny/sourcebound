@@ -7,6 +7,7 @@ import { resetStaleRunningJobs } from './db/repos/documentsRepo.js';
 import { createEmbeddingProvider } from './providers/embeddings.js';
 import { createLlmProvider } from './providers/llm.js';
 import { LocalFileStore } from './storage/localStore.js';
+import { logInfo } from './lib/logger.js';
 import { startIngestionWorker } from './worker/ingestionWorker.js';
 
 const MAX_MIGRATION_ATTEMPTS = 10;
@@ -53,6 +54,18 @@ async function main(): Promise<void> {
   const fileStore = new LocalFileStore(env.UPLOAD_DIR);
   const embeddingProvider = createEmbeddingProvider(env);
   const llmProvider = createLlmProvider(env);
+
+  logInfo('api.providers_configured', {
+    nodeEnv: env.NODE_ENV,
+    llmProvider: env.LLM_PROVIDER,
+    llmModel: env.LLM_MODEL,
+    llmKeyConfigured: Boolean(env.LLM_API_KEY),
+    embeddingProvider: env.EMBEDDING_PROVIDER,
+    embeddingModel: env.EMBEDDING_MODEL,
+    voyageKeyConfigured: Boolean(env.VOYAGE_API_KEY),
+    topK: env.RETRIEVAL_TOP_K,
+    minScore: env.RETRIEVAL_MIN_SCORE,
+  });
 
   const app = createApp({
     pool,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
 import { ServiceUnavailableError } from '../lib/errors.js';
+import { logError, logInfo } from '../lib/logger.js';
 
 export interface StreamAnswerInput {
   systemPrompt: string;
@@ -84,11 +85,17 @@ export class OpenAiLlmProvider implements LlmProvider {
           Number.isFinite(retryAfterSec) && retryAfterSec > 0
             ? Math.min(retryAfterSec * 1000, 15_000)
             : attempt * 3000;
+        logInfo('llm.rate_limited_retry', {
+          model: this.model,
+          attempt,
+          delayMs,
+        });
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;
       }
 
       if (response.status === 429) {
+        logError('llm.rate_limited', { model: this.model, status: 429 });
         throw new ServiceUnavailableError(
           'OpenAI rate limit reached. Please wait a few seconds and try again.',
           'LLM_RATE_LIMITED',
@@ -96,12 +103,20 @@ export class OpenAiLlmProvider implements LlmProvider {
       }
 
       if (response.status === 401 || response.status === 403) {
+        logError('llm.auth_failed', {
+          model: this.model,
+          status: response.status,
+        });
         throw new ServiceUnavailableError(
           'OpenAI API key was rejected. Please verify LLM_API_KEY in .env.',
           'MODEL_NOT_CONFIGURED',
         );
       }
 
+      logError('llm.request_failed', {
+        model: this.model,
+        status: response.status,
+      });
       throw new Error(`OpenAI chat request failed with status ${response.status}`);
     }
 
