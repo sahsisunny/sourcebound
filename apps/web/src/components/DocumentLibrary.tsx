@@ -14,6 +14,7 @@ import {
   listDocuments,
   retryDocument,
   uploadDocument,
+  uploadNewVersion,
 } from "../lib/api";
 
 export interface DocumentLibraryProps {
@@ -47,14 +48,24 @@ export function DocumentLibrary({
   onReadyCountChange,
 }: DocumentLibraryProps) {
   const fileInputId = useId();
+  const versionFileInputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const versionFileInputRef = useRef<HTMLInputElement | null>(null);
+  const versionTargetDocIdRef = useRef<string | null>(null);
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadingVersionId, setUploadingVersionId] = useState<string | null>(
+    null,
+  );
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateConflict, setDuplicateConflict] = useState<{
+    file: File;
+    existingDocumentId?: string;
+  } | null>(null);
 
   useEffect(() => {
     const readyCount = documents.filter((doc) => doc.status === "ready").length;
@@ -90,7 +101,12 @@ export function DocumentLibrary({
     };
   }, []);
 
-  const hasProcessing = documents.some((doc) => doc.status === "processing");
+  const hasProcessing = documents.some(
+    (doc) =>
+      Boolean(doc.isUpdating) ||
+      doc.status === "processing" ||
+      doc.latestStatus === "processing",
+  );
 
   useEffect(() => {
     if (!hasProcessing) {
@@ -125,24 +141,56 @@ export function DocumentLibrary({
     };
   }, [hasProcessing]);
 
-  async function handleUploadFile(file: File) {
+  async function handleUploadFile(file: File, mode?: "replace" | "keep_both") {
     setError(null);
+    setDuplicateConflict(null);
     setUploading(true);
 
     try {
-      const created = await uploadDocument(file);
+      const created = await uploadDocument(file, mode);
       setDocuments((prev) => [
         created,
         ...prev.filter((doc) => doc.id !== created.id),
       ]);
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === "DUPLICATE_NAME" &&
+        !mode
+      ) {
+        setDuplicateConflict({
+          file,
+          existingDocumentId: err.existingDocumentId,
+        });
+      } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError("Unable to upload document. Please try again.");
       }
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleUploadNewVersion(documentId: string, file: File) {
+    setError(null);
+    setDuplicateConflict(null);
+    setUploadingVersionId(documentId);
+
+    try {
+      const updated = await uploadNewVersion(documentId, file);
+      setDocuments((prev) =>
+        prev.map((doc) => (doc.id === updated.id ? updated : doc)),
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to upload new version. Please try again.");
+      }
+    } finally {
+      setUploadingVersionId(null);
     }
   }
 
@@ -153,6 +201,17 @@ export function DocumentLibrary({
       return;
     }
     void handleUploadFile(file);
+  }
+
+  function handleVersionFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const targetDocId = versionTargetDocIdRef.current;
+    versionTargetDocIdRef.current = null;
+    if (!file || !targetDocId) {
+      return;
+    }
+    void handleUploadNewVersion(targetDocId, file);
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -255,6 +314,62 @@ export function DocumentLibrary({
         </div>
       </div>
 
+      {duplicateConflict ? (
+        <div
+          role="alertdialog"
+          aria-label="Duplicate document name"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <p className="min-w-0 flex-1">
+            A document named &apos;{duplicateConflict.file.name}&apos; already
+            exists. Replace it with a new version, or keep both?
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() =>
+                void handleUploadFile(duplicateConflict.file, "replace")
+              }
+              className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-50 transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Replace existing
+            </button>
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() =>
+                void handleUploadFile(duplicateConflict.file, "keep_both")
+              }
+              className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Keep both
+            </button>
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => setDuplicateConflict(null)}
+              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-amber-100 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <label htmlFor={versionFileInputId} className="sr-only">
+        Choose a PDF file to upload as a new version
+      </label>
+      <input
+        id={versionFileInputId}
+        ref={versionFileInputRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        disabled={uploadingVersionId !== null}
+        onChange={handleVersionFileChange}
+        className="sr-only"
+      />
+
       {error ? (
         <div
           role="alert"
@@ -296,19 +411,52 @@ export function DocumentLibrary({
                       </p>
                     ) : null}
 
-                    {doc.status === "failed" ? (
+                    {doc.latestStatus === "failed" &&
+                    doc.activeVersionNumber != null ? (
+                      <p className="mt-1 text-xs text-red-700">
+                        Latest version failed:{" "}
+                        {doc.failureReason ?? "Document processing failed."}{" "}
+                        (keeping v{doc.activeVersionNumber} active)
+                      </p>
+                    ) : doc.status === "failed" ? (
                       <p className="mt-1 text-xs text-red-700">
                         {doc.failureReason ?? "Document processing failed."}
                       </p>
                     ) : null}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {doc.isUpdating ? (
+                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                        Updating
+                      </span>
+                    ) : null}
+
                     <span
                       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
                     >
                       {badge.label}
                     </span>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        versionTargetDocIdRef.current = doc.id;
+                        versionFileInputRef.current?.click();
+                      }}
+                      disabled={
+                        uploading ||
+                        uploadingVersionId === doc.id ||
+                        Boolean(doc.isUpdating) ||
+                        doc.status === "processing" ||
+                        doc.latestStatus === "processing"
+                      }
+                      className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {uploadingVersionId === doc.id
+                        ? "Uploading…"
+                        : "Upload new version"}
+                    </button>
 
                     {doc.status === "failed" ? (
                       <button

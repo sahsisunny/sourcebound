@@ -6,12 +6,28 @@ export type VersionStatus = 'processing' | 'ready' | 'failed';
 export interface DocumentSummary {
   id: string;
   displayName: string;
-  activeVersionId: string;
+  activeVersionId: string | null;
+  latestVersionId: string;
   versionNumber: number;
+  activeVersionNumber: number | null;
+  latestVersionNumber: number;
   status: VersionStatus;
+  latestStatus: VersionStatus;
+  isUpdating: boolean;
   failureReason: string | null;
   pageCount: number | null;
   createdAt: Date;
+}
+
+export interface CreateNewVersionInput {
+  documentId: string;
+  versionId?: string;
+  fileReference: string;
+  contentHash: string;
+}
+
+export interface InsertChunksResult {
+  oldFileReference: string | null;
 }
 
 export interface CreateDocumentInput {
@@ -65,23 +81,56 @@ export interface ClaimedIngestionJob {
 interface DocumentSummaryRow {
   id: string;
   display_name: string;
-  active_version_id: string;
-  version_number: number;
-  status: VersionStatus;
-  failure_reason: string | null;
-  page_count: number | null;
+  active_version_id: string | null;
   created_at: Date;
+  active_version_number: number | null;
+  active_status: VersionStatus | null;
+  active_page_count: number | null;
+  latest_version_id: string;
+  latest_version_number: number;
+  latest_status: VersionStatus;
+  latest_failure_reason: string | null;
+  latest_page_count: number | null;
 }
+
+const DOCUMENT_SUMMARY_SELECT = `SELECT d.id,
+       d.display_name,
+       d.active_version_id,
+       d.created_at,
+       av.version_number AS active_version_number,
+       av.status AS active_status,
+       av.page_count AS active_page_count,
+       lv.id AS latest_version_id,
+       lv.version_number AS latest_version_number,
+       lv.status AS latest_status,
+       lv.failure_reason AS latest_failure_reason,
+       lv.page_count AS latest_page_count
+FROM documents d
+LEFT JOIN document_versions av
+  ON av.id = d.active_version_id
+ AND av.user_id = d.user_id
+JOIN LATERAL (
+  SELECT id, version_number, status, failure_reason, page_count
+  FROM document_versions v
+  WHERE v.document_id = d.id AND v.user_id = d.user_id
+  ORDER BY v.version_number DESC
+  LIMIT 1
+) lv ON true`;
 
 function mapDocumentSummary(row: DocumentSummaryRow): DocumentSummary {
   return {
     id: row.id,
     displayName: row.display_name,
     activeVersionId: row.active_version_id,
-    versionNumber: row.version_number,
-    status: row.status,
-    failureReason: row.failure_reason,
-    pageCount: row.page_count,
+    latestVersionId: row.latest_version_id,
+    versionNumber: row.active_version_number ?? row.latest_version_number,
+    activeVersionNumber: row.active_version_number,
+    latestVersionNumber: row.latest_version_number,
+    status: row.active_status ?? row.latest_status,
+    latestStatus: row.latest_status,
+    isUpdating: row.latest_status === 'processing' && row.active_version_id !== null,
+    failureReason: row.latest_failure_reason,
+    pageCount: row.active_page_count ?? row.latest_page_count,
     createdAt: row.created_at,
   };
 }
@@ -130,13 +179,6 @@ export async function createDocumentWithVersion(
     );
 
     await client.query(
-      `UPDATE documents
-       SET active_version_id = $1
-       WHERE id = $2 AND user_id = $3`,
-      [versionId, docRow.id, userId],
-    );
-
-    await client.query(
       `INSERT INTO ingestion_jobs (version_id, user_id, status)
        VALUES ($1, $2, 'pending')`,
       [versionId, userId],
@@ -147,9 +189,14 @@ export async function createDocumentWithVersion(
     return {
       id: docRow.id,
       displayName: input.displayName,
-      activeVersionId: versionId,
+      activeVersionId: null,
+      latestVersionId: versionId,
       versionNumber: 1,
+      activeVersionNumber: null,
+      latestVersionNumber: 1,
       status: 'processing',
+      latestStatus: 'processing',
+      isUpdating: false,
       failureReason: null,
       pageCount: null,
       createdAt: docRow.created_at,
@@ -163,25 +210,14 @@ export async function createDocumentWithVersion(
 }
 
 /**
- * Lists all documents owned by userId along with their active version status.
+ * Lists all documents owned by userId along with their active and latest version status.
  */
 export async function listDocuments(
   pool: pg.Pool,
   userId: string,
 ): Promise<DocumentSummary[]> {
   const result = await pool.query<DocumentSummaryRow>(
-    `SELECT d.id,
-            d.display_name,
-            d.active_version_id,
-            v.version_number,
-            v.status,
-            v.failure_reason,
-            v.page_count,
-            d.created_at
-     FROM documents d
-     JOIN document_versions v
-       ON v.id = d.active_version_id
-      AND v.user_id = d.user_id
+    `${DOCUMENT_SUMMARY_SELECT}
      WHERE d.user_id = $1
      ORDER BY d.created_at DESC`,
     [userId],
@@ -199,18 +235,7 @@ export async function getDocumentById(
   documentId: string,
 ): Promise<DocumentSummary | null> {
   const result = await pool.query<DocumentSummaryRow>(
-    `SELECT d.id,
-            d.display_name,
-            d.active_version_id,
-            v.version_number,
-            v.status,
-            v.failure_reason,
-            v.page_count,
-            d.created_at
-     FROM documents d
-     JOIN document_versions v
-       ON v.id = d.active_version_id
-      AND v.user_id = d.user_id
+    `${DOCUMENT_SUMMARY_SELECT}
      WHERE d.id = $1 AND d.user_id = $2`,
     [documentId, userId],
   );
@@ -220,7 +245,95 @@ export async function getDocumentById(
 }
 
 /**
- * Fetches the active version's storage reference for a document owned by userId.
+ * Finds an existing document owned by userId with the given displayName.
+ */
+export async function findDocumentByDisplayName(
+  pool: pg.Pool,
+  userId: string,
+  displayName: string,
+): Promise<DocumentSummary | null> {
+  const result = await pool.query<DocumentSummaryRow>(
+    `${DOCUMENT_SUMMARY_SELECT}
+     WHERE d.user_id = $1 AND d.display_name = $2
+     ORDER BY d.created_at DESC
+     LIMIT 1`,
+    [userId, displayName],
+  );
+
+  const row = result.rows[0];
+  return row ? mapDocumentSummary(row) : null;
+}
+
+/**
+ * Creates a new processing version and pending ingestion job for an existing
+ * document owned by userId, leaving documents.active_version_id untouched.
+ * Returns null if the document does not exist or is not owned by userId.
+ */
+export async function createNewVersionForDocument(
+  pool: pg.Pool,
+  userId: string,
+  input: CreateNewVersionInput,
+): Promise<DocumentSummary | null> {
+  const versionId = input.versionId ?? crypto.randomUUID();
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const docResult = await client.query<{ id: string }>(
+      `SELECT id
+       FROM documents
+       WHERE id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [input.documentId, userId],
+    );
+    if (!docResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const verResult = await client.query<{ next_version: number }>(
+      `SELECT COALESCE(MAX(version_number), 0) + 1 AS next_version
+       FROM document_versions
+       WHERE document_id = $1 AND user_id = $2`,
+      [input.documentId, userId],
+    );
+    const nextVersion = verResult.rows[0]?.next_version ?? 1;
+
+    await client.query(
+      `INSERT INTO document_versions
+         (id, document_id, user_id, version_number, file_reference, content_hash, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'processing')`,
+      [
+        versionId,
+        input.documentId,
+        userId,
+        nextVersion,
+        input.fileReference,
+        input.contentHash,
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO ingestion_jobs (version_id, user_id, status)
+       VALUES ($1, $2, 'pending')`,
+      [versionId, userId],
+    );
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return getDocumentById(pool, userId, input.documentId);
+}
+
+/**
+ * Fetches the active version's storage reference (or latest version if no
+ * active version is ready yet) for a document owned by userId.
  */
 export async function getActiveVersionFile(
   pool: pg.Pool,
@@ -238,9 +351,15 @@ export async function getActiveVersionFile(
             v.id AS version_id,
             v.file_reference
      FROM documents d
-     JOIN document_versions v
-       ON v.id = d.active_version_id
-      AND v.user_id = d.user_id
+     JOIN LATERAL (
+       SELECT id, file_reference
+       FROM document_versions
+       WHERE document_id = d.id
+         AND user_id = d.user_id
+         AND (d.active_version_id IS NULL OR id = d.active_version_id)
+       ORDER BY version_number DESC
+       LIMIT 1
+     ) v ON true
      WHERE d.id = $1 AND d.user_id = $2`,
     [documentId, userId],
   );
@@ -259,7 +378,7 @@ export async function getActiveVersionFile(
 }
 
 /**
- * Re-queues a failed active document version owned by userId for ingestion.
+ * Re-queues the latest failed document version owned by userId for ingestion.
  */
 export async function retryFailedVersion(
   pool: pg.Pool,
@@ -271,21 +390,22 @@ export async function retryFailedVersion(
   try {
     await client.query('BEGIN');
 
-    const result = await client.query<DocumentSummaryRow>(
-      `SELECT d.id,
-              d.display_name,
-              d.active_version_id,
-              v.version_number,
-              v.status,
-              v.failure_reason,
-              v.page_count,
-              d.created_at
+    const result = await client.query<{
+      latest_version_id: string;
+      latest_status: VersionStatus;
+    }>(
+      `SELECT v.id AS latest_version_id,
+              v.status AS latest_status
        FROM documents d
-       JOIN document_versions v
-         ON v.id = d.active_version_id
-        AND v.user_id = d.user_id
+       JOIN LATERAL (
+         SELECT id, status
+         FROM document_versions
+         WHERE document_id = d.id AND user_id = d.user_id
+         ORDER BY version_number DESC
+         LIMIT 1
+       ) v ON true
        WHERE d.id = $1 AND d.user_id = $2
-       FOR UPDATE OF v`,
+       FOR UPDATE OF d`,
       [documentId, userId],
     );
 
@@ -295,50 +415,52 @@ export async function retryFailedVersion(
       return { outcome: 'not_found' };
     }
 
-    if (row.status !== 'failed') {
+    if (row.latest_status !== 'failed') {
       await client.query('ROLLBACK');
-      return { outcome: 'not_failed', status: row.status };
+      return { outcome: 'not_failed', status: row.latest_status };
     }
 
     await client.query(
       `UPDATE document_versions
        SET status = 'processing', failure_reason = NULL
        WHERE id = $1 AND user_id = $2`,
-      [row.active_version_id, userId],
+      [row.latest_version_id, userId],
     );
 
     await client.query(
       `INSERT INTO ingestion_jobs (version_id, user_id, status)
        VALUES ($1, $2, 'pending')`,
-      [row.active_version_id, userId],
+      [row.latest_version_id, userId],
     );
 
     await client.query('COMMIT');
-
-    return {
-      outcome: 'requeued',
-      document: {
-        ...mapDocumentSummary(row),
-        status: 'processing',
-        failureReason: null,
-      },
-    };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
   } finally {
     client.release();
   }
+
+  const document = await getDocumentById(pool, userId, documentId);
+  if (!document) {
+    return { outcome: 'not_found' };
+  }
+
+  return {
+    outcome: 'requeued',
+    document,
+  };
 }
 
 /**
- * Replaces chunks for a version and marks the version as ready in one transaction.
+ * Inserts chunks for a version, marks it ready, promotes it to active_version_id,
+ * and supersedes + removes chunks of any previously active version in one transaction.
  */
 export async function insertChunksAndMarkReady(
   pool: pg.Pool,
   userId: string,
   input: InsertChunksAndMarkReadyInput,
-): Promise<void> {
+): Promise<InsertChunksResult> {
   const client = await pool.connect();
 
   try {
@@ -368,6 +490,15 @@ export async function insertChunksAndMarkReady(
       );
     }
 
+    const docResult = await client.query<{ active_version_id: string | null }>(
+      `SELECT active_version_id
+       FROM documents
+       WHERE id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [input.documentId, userId],
+    );
+    const oldActiveVersionId = docResult.rows[0]?.active_version_id ?? null;
+
     await client.query(
       `UPDATE document_versions
        SET status = 'ready', failure_reason = NULL, page_count = $1
@@ -375,7 +506,33 @@ export async function insertChunksAndMarkReady(
       [input.pageCount, input.versionId, userId],
     );
 
+    await client.query(
+      `UPDATE documents
+       SET active_version_id = $1
+       WHERE id = $2 AND user_id = $3`,
+      [input.versionId, input.documentId, userId],
+    );
+
+    let oldFileReference: string | null = null;
+    if (oldActiveVersionId && oldActiveVersionId !== input.versionId) {
+      const supersededResult = await client.query<{ file_reference: string }>(
+        `UPDATE document_versions
+         SET superseded_at = NOW()
+         WHERE id = $1 AND user_id = $2
+         RETURNING file_reference`,
+        [oldActiveVersionId, userId],
+      );
+      oldFileReference = supersededResult.rows[0]?.file_reference ?? null;
+
+      await client.query(
+        `DELETE FROM chunks
+         WHERE user_id = $1 AND version_id = $2`,
+        [userId, oldActiveVersionId],
+      );
+    }
+
     await client.query('COMMIT');
+    return { oldFileReference };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

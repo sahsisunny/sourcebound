@@ -156,11 +156,54 @@ export async function getConversationWithMessages(
     [conversationId, userId],
   );
 
+  const messages = msgResult.rows.map(mapMessageRow);
+  const citedDocumentIds = Array.from(
+    new Set(
+      messages.flatMap((m) => m.citations.map((c) => c.documentId)),
+    ),
+  );
+
+  if (citedDocumentIds.length > 0) {
+    const versionResult = await pool.query<{
+      document_id: string;
+      version_number: number;
+      is_superseded: boolean;
+    }>(
+      `SELECT document_id,
+              version_number,
+              (superseded_at IS NOT NULL) AS is_superseded
+       FROM document_versions
+       WHERE user_id = $1
+         AND document_id = ANY($2::uuid[])`,
+      [userId, citedDocumentIds],
+    );
+
+    const supersededKeys = new Set<string>();
+    for (const row of versionResult.rows) {
+      if (row.is_superseded) {
+        supersededKeys.add(`${row.document_id}:${row.version_number}`);
+      }
+    }
+
+    if (supersededKeys.size > 0) {
+      for (const msg of messages) {
+        if (msg.citations.length > 0) {
+          msg.citations = msg.citations.map((c) => ({
+            ...c,
+            superseded:
+              c.superseded ||
+              supersededKeys.has(`${c.documentId}:${c.versionNumber}`),
+          }));
+        }
+      }
+    }
+  }
+
   return {
     id: conv.id,
     title: conv.title,
     createdAt: conv.created_at,
-    messages: msgResult.rows.map(mapMessageRow),
+    messages,
   };
 }
 

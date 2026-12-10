@@ -13,6 +13,10 @@ export interface DocumentItem {
   failureReason: string | null;
   pageCount: number | null;
   createdAt: string;
+  activeVersionNumber?: number | null;
+  latestVersionNumber?: number;
+  latestStatus?: "processing" | "ready" | "failed";
+  isUpdating?: boolean;
 }
 
 export interface Citation {
@@ -60,16 +64,29 @@ export interface StreamChatOptions {
   onDone: (payload: StreamChatDonePayload) => void;
 }
 
+export interface ApiErrorOptions {
+  code?: string;
+  existingDocumentId?: string;
+}
+
 /**
  * Error thrown when an API request returns a non-2xx HTTP status.
  */
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly existingDocumentId?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, options?: ApiErrorOptions) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    if (options?.code !== undefined) {
+      this.code = options.code;
+    }
+    if (options?.existingDocumentId !== undefined) {
+      this.existingDocumentId = options.existingDocumentId;
+    }
   }
 }
 
@@ -77,24 +94,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-async function parseErrorMessage(response: Response): Promise<string> {
+interface ParsedErrorPayload {
+  message: string;
+  code?: string;
+  existingDocumentId?: string;
+}
+
+async function parseErrorPayload(
+  response: Response,
+): Promise<ParsedErrorPayload> {
   const fallback = response.statusText || "Request failed";
 
   try {
     const data: unknown = await response.json();
     if (isRecord(data)) {
-      if (typeof data.error === "string" && data.error.trim().length > 0) {
-        return data.error;
-      }
-      if (typeof data.message === "string" && data.message.trim().length > 0) {
-        return data.message;
-      }
+      const message =
+        typeof data.error === "string" && data.error.trim().length > 0
+          ? data.error
+          : typeof data.message === "string" && data.message.trim().length > 0
+            ? data.message
+            : fallback;
+      const code = typeof data.code === "string" ? data.code : undefined;
+      const existingDocumentId =
+        typeof data.existingDocumentId === "string"
+          ? data.existingDocumentId
+          : undefined;
+      return { message, code, existingDocumentId };
     }
   } catch {
     // Ignore JSON parse failures on non-JSON error responses.
   }
 
-  return fallback;
+  return { message: fallback };
 }
 
 function extractAuthUser(payload: unknown): AuthUser {
@@ -143,6 +174,19 @@ function extractDocumentItem(payload: unknown): DocumentItem {
       failureReason: candidate.failureReason,
       pageCount: candidate.pageCount,
       createdAt: candidate.createdAt,
+      ...(candidate.activeVersionNumber === null ||
+      typeof candidate.activeVersionNumber === "number"
+        ? { activeVersionNumber: candidate.activeVersionNumber }
+        : {}),
+      ...(typeof candidate.latestVersionNumber === "number"
+        ? { latestVersionNumber: candidate.latestVersionNumber }
+        : {}),
+      ...(isDocumentStatus(candidate.latestStatus)
+        ? { latestStatus: candidate.latestStatus }
+        : {}),
+      ...(typeof candidate.isUpdating === "boolean"
+        ? { isUpdating: candidate.isUpdating }
+        : {}),
     };
   }
 
@@ -188,7 +232,11 @@ export async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, await parseErrorMessage(response));
+    const parsed = await parseErrorPayload(response);
+    throw new ApiError(response.status, parsed.message, {
+      code: parsed.code,
+      existingDocumentId: parsed.existingDocumentId,
+    });
   }
 
   if (response.status === 204) {
@@ -264,14 +312,40 @@ export async function listDocuments(): Promise<DocumentItem[]> {
 /**
  * Uploads a PDF document for background ingestion.
  */
-export async function uploadDocument(file: File): Promise<DocumentItem> {
+export async function uploadDocument(
+  file: File,
+  mode?: "replace" | "keep_both",
+): Promise<DocumentItem> {
   const formData = new FormData();
   formData.append("file", file);
+  if (mode) {
+    formData.append("mode", mode);
+  }
 
   const data = await apiFetch<unknown>("/documents", {
     method: "POST",
     body: formData,
   });
+  return extractDocumentItem(data);
+}
+
+/**
+ * Uploads a new version for an existing document.
+ */
+export async function uploadNewVersion(
+  documentId: string,
+  file: File,
+): Promise<DocumentItem> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const data = await apiFetch<unknown>(
+    `/documents/${encodeURIComponent(documentId)}/versions`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
   return extractDocumentItem(data);
 }
 
@@ -464,7 +538,11 @@ export async function streamChat({
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, await parseErrorMessage(response));
+    const parsed = await parseErrorPayload(response);
+    throw new ApiError(response.status, parsed.message, {
+      code: parsed.code,
+      existingDocumentId: parsed.existingDocumentId,
+    });
   }
 
   if (!response.body) {

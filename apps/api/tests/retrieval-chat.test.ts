@@ -81,7 +81,7 @@ describe('Slice 3: Hybrid Retrieval + Cited Chat', () => {
     const embeddings = await embeddingProvider.embed(chunks.map((c) => c.text));
     await insertChunksAndMarkReady(pool, userId, {
       documentId: doc.id,
-      versionId: doc.activeVersionId,
+      versionId: doc.latestVersionId,
       pageCount: Math.max(...chunks.map((c) => c.pageEnd)),
       chunks: chunks.map((chunk, idx) => ({
         ...chunk,
@@ -89,7 +89,7 @@ describe('Slice 3: Hybrid Retrieval + Cited Chat', () => {
       })),
     });
 
-    return { documentId: doc.id, versionId: doc.activeVersionId };
+    return { documentId: doc.id, versionId: doc.latestVersionId };
   }
 
   it('CIT-3: drops fabricated chunk IDs and rewrites valid citations to [1], [2]', () => {

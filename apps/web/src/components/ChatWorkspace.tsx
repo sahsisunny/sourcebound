@@ -341,6 +341,17 @@ export function ChatWorkspace() {
                                   citation.pageEnd,
                                 )}
                               </span>
+                              {citation.superseded ? (
+                                <span
+                                  className={`rounded px-1 py-0.5 text-[10px] font-medium ${
+                                    isSelected
+                                      ? "bg-amber-400/20 text-amber-200"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  Superseded
+                                </span>
+                              ) : null}
                             </button>
                           );
                         })}

@@ -11,6 +11,8 @@ import type pg from 'pg';
 import { z } from 'zod';
 import {
   createDocumentWithVersion,
+  createNewVersionForDocument,
+  findDocumentByDisplayName,
   getActiveVersionFile,
   getDocumentById,
   listDocuments,
@@ -33,6 +35,26 @@ const UPLOAD_RATE_LIMIT_MAX = 30;
 const PDF_MAGIC_HEADER = '%PDF-';
 
 const uuidSchema = z.string().uuid();
+const uploadModeSchema = z.enum(['replace', 'keep_both']).optional();
+
+function validateUploadedPdf(
+  file: Express.Multer.File | undefined,
+): Express.Multer.File {
+  if (!file || file.buffer.length === 0) {
+    throw new ValidationError('Uploaded file is empty.');
+  }
+
+  const header = file.buffer
+    .subarray(0, PDF_MAGIC_HEADER.length)
+    .toString('ascii');
+  if (header !== PDF_MAGIC_HEADER) {
+    throw new ValidationError(
+      'Invalid file type. Only valid PDF files are accepted.',
+    );
+  }
+
+  return file;
+}
 
 export interface DocumentsRouterDeps {
   pool: pg.Pool;
@@ -116,20 +138,33 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
     (req: Request, res: Response, next: NextFunction) => {
       void (async () => {
         const userId = req.auth!.userId;
-        const file = req.file;
+        const file = validateUploadedPdf(req.file);
 
-        if (!file || file.buffer.length === 0) {
-          throw new ValidationError('Uploaded file is empty.');
+        const rawBody = req.body as { mode?: unknown } | undefined;
+        const rawMode = rawBody?.mode === '' ? undefined : rawBody?.mode;
+        const parsedMode = uploadModeSchema.safeParse(rawMode);
+        if (!parsedMode.success) {
+          throw new ValidationError('Invalid upload mode.');
         }
-
-        const header = file.buffer.subarray(0, PDF_MAGIC_HEADER.length).toString('ascii');
-        if (header !== PDF_MAGIC_HEADER) {
-          throw new ValidationError(
-            'Invalid file type. Only valid PDF files are accepted.',
-          );
-        }
+        const mode = parsedMode.data;
 
         const displayName = sanitizeDisplayName(file.originalname);
+        const existing = await findDocumentByDisplayName(
+          deps.pool,
+          userId,
+          displayName,
+        );
+
+        if (existing && !mode) {
+          res.status(409).json({
+            error: 'A document with this name already exists.',
+            code: 'DUPLICATE_NAME',
+            existingDocumentId: existing.id,
+            displayName,
+          });
+          return;
+        }
+
         const contentHash = crypto
           .createHash('sha256')
           .update(file.buffer)
@@ -143,14 +178,75 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
         );
 
         try {
-          const document = await createDocumentWithVersion(deps.pool, userId, {
+          const document =
+            mode === 'replace' && existing
+              ? await createNewVersionForDocument(deps.pool, userId, {
+                  documentId: existing.id,
+                  versionId,
+                  fileReference,
+                  contentHash,
+                })
+              : await createDocumentWithVersion(deps.pool, userId, {
+                  versionId,
+                  displayName,
+                  fileReference,
+                  contentHash,
+                });
+
+          if (!document) {
+            throw new NotFoundError('Document not found');
+          }
+
+          logInfo('document.uploaded', {
+            documentId: document.id,
             versionId,
-            displayName,
+            userId,
+          });
+
+          res.status(202).json({ document });
+        } catch (err) {
+          await deps.fileStore.deleteFile(fileReference).catch(() => undefined);
+          throw err;
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/:id/versions',
+    uploadRateLimiter,
+    handleSingleUpload,
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const userId = req.auth!.userId;
+        const documentId = parseUuidOrThrowNotFound(req.params.id);
+        const file = validateUploadedPdf(req.file);
+
+        const contentHash = crypto
+          .createHash('sha256')
+          .update(file.buffer)
+          .digest('hex');
+        const versionId = crypto.randomUUID();
+
+        const fileReference = await deps.fileStore.savePdf(
+          userId,
+          versionId,
+          file.buffer,
+        );
+
+        try {
+          const document = await createNewVersionForDocument(deps.pool, userId, {
+            documentId,
+            versionId,
             fileReference,
             contentHash,
           });
 
-          logInfo('document.uploaded', {
+          if (!document) {
+            throw new NotFoundError('Document not found');
+          }
+
+          logInfo('document.version_uploaded', {
             documentId: document.id,
             versionId,
             userId,
@@ -237,7 +333,7 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
 
         logInfo('document.retried', {
           documentId: result.document.id,
-          versionId: result.document.activeVersionId,
+          versionId: result.document.latestVersionId,
           userId: req.auth!.userId,
         });
 

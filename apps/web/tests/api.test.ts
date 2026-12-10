@@ -9,6 +9,7 @@ import {
   retryDocument,
   signup,
   uploadDocument,
+  uploadNewVersion,
 } from "../src/lib/api";
 
 describe("api client", () => {
@@ -170,6 +171,98 @@ describe("api client", () => {
     await expect(retryDocument("doc-3")).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:4000/documents/doc-3/retry",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+      }),
+    );
+  });
+
+  it("appends mode to FormData when uploading with replace or keep_both", async () => {
+    const doc = {
+      id: "doc-4",
+      displayName: "handbook.pdf",
+      versionNumber: 2,
+      status: "processing",
+      failureReason: null,
+      pageCount: null,
+      createdAt: "2026-12-10T11:00:00.000Z",
+      activeVersionNumber: 1,
+      latestVersionNumber: 2,
+      latestStatus: "processing",
+      isUpdating: true,
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ document: doc }), { status: 202 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const file = new File(["%PDF-1.4"], "handbook.pdf", {
+      type: "application/pdf",
+    });
+
+    await expect(uploadDocument(file, "replace")).resolves.toEqual(doc);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = init.body as FormData;
+    expect(body.get("mode")).toBe("replace");
+  });
+
+  it("exposes code and existingDocumentId on ApiError for 409 DUPLICATE_NAME", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "A document with that name already exists",
+          code: "DUPLICATE_NAME",
+          existingDocumentId: "doc-existing-1",
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const file = new File(["%PDF-1.4"], "handbook.pdf", {
+      type: "application/pdf",
+    });
+
+    await expect(uploadDocument(file)).rejects.toEqual(
+      expect.objectContaining({
+        name: "ApiError",
+        status: 409,
+        code: "DUPLICATE_NAME",
+        existingDocumentId: "doc-existing-1",
+      }),
+    );
+  });
+
+  it("uploads a new version via POST /documents/:id/versions", async () => {
+    const updatedDoc = {
+      id: "doc-5",
+      displayName: "policy.pdf",
+      versionNumber: 1,
+      status: "ready",
+      failureReason: null,
+      pageCount: 10,
+      createdAt: "2026-12-10T11:10:00.000Z",
+      activeVersionNumber: 1,
+      latestVersionNumber: 2,
+      latestStatus: "processing",
+      isUpdating: true,
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ document: updatedDoc }), { status: 202 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const file = new File(["%PDF-1.4"], "policy-v2.pdf", {
+      type: "application/pdf",
+    });
+
+    await expect(uploadNewVersion("doc-5", file)).resolves.toEqual(updatedDoc);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:4000/documents/doc-5/versions",
       expect.objectContaining({
         method: "POST",
         credentials: "include",

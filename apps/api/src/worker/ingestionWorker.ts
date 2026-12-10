@@ -73,14 +73,22 @@ export async function processNextJob(
       };
     });
 
-    await insertChunksAndMarkReady(deps.pool, job.userId, {
-      documentId: job.documentId,
-      versionId: job.versionId,
-      pageCount: parsed.pageCount,
-      chunks: chunksWithEmbeddings,
-    });
+    const { oldFileReference } = await insertChunksAndMarkReady(
+      deps.pool,
+      job.userId,
+      {
+        documentId: job.documentId,
+        versionId: job.versionId,
+        pageCount: parsed.pageCount,
+        chunks: chunksWithEmbeddings,
+      },
+    );
 
     await completeIngestionJob(deps.pool, job.jobId);
+
+    if (oldFileReference) {
+      await deps.fileStore.deleteFile(oldFileReference);
+    }
 
     logInfo('ingestion.completed', {
       jobId: job.jobId,
