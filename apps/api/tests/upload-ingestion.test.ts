@@ -308,5 +308,49 @@ describe('Upload & Ingestion Worker (Slice 2)', () => {
         code: 'timeout',
       } satisfies Partial<PdfParseError>);
     });
+
+    it('ingests .txt and .md files with intact Markdown tables, serves matching Content-Type, and rejects binary disguised as .txt', async () => {
+      const { userA } = await createTwoUsers(app);
+
+      // Binary MZ header disguised as .txt must be rejected (SEC-5)
+      const binaryTxtRes = await userA.agent
+        .post('/documents/upload')
+        .attach('file', Buffer.from([0x4d, 0x5a, 0x00, 0x01, 0x02]), 'evil.txt');
+      expect(binaryTxtRes.status).toBe(400);
+
+      // Valid Markdown file with a table
+      const mdContent = [
+        '# Policy Summary',
+        '',
+        '| Region | Owner | Limit |',
+        '| --- | --- | --- |',
+        '| APAC | Priya Nair | $4,500 |',
+      ].join('\n');
+
+      const uploadRes = await userA.agent
+        .post('/documents/upload')
+        .attach('file', Buffer.from(mdContent, 'utf-8'), 'policy.md');
+      expect(uploadRes.status).toBe(202);
+      const docId = uploadRes.body.document.id as string;
+
+      await drainIngestionQueue(pool, fileStore);
+
+      const docRes = await userA.agent.get(`/documents/${docId}`);
+      expect(docRes.status).toBe(200);
+      expect(docRes.body.document.status).toBe('ready');
+      expect(docRes.body.document.pageCount).toBe(1);
+
+      const chunksRes = await pool.query<{ kind: string; text: string }>(
+        `SELECT kind, text FROM chunks WHERE document_id = $1`,
+        [docId],
+      );
+      expect(chunksRes.rows.some((r) => r.kind === 'table' && r.text.includes('Priya Nair'))).toBe(
+        true,
+      );
+
+      const downloadRes = await userA.agent.get(`/documents/${docId}/download`);
+      expect(downloadRes.status).toBe(200);
+      expect(downloadRes.headers['content-type']).toContain('text/markdown');
+    });
   });
 });

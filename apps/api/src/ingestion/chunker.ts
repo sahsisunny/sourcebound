@@ -19,7 +19,7 @@ interface PageRow {
   plainText: string;
 }
 
-interface ProseSegment {
+export interface ProseSegment {
   pageNumber: number;
   text: string;
 }
@@ -151,6 +151,24 @@ function buildTableChunks(rows: PageRow[], pageNumber: number): DocumentChunk[] 
   const separatorLine = `| ${headerRow.map(() => '---').join(' | ')} |`;
   const dataLines = matrix.slice(1).map(formatMarkdownRow);
 
+  return splitMarkdownTableLines(
+    headerLine,
+    separatorLine,
+    dataLines,
+    pageNumber,
+  );
+}
+
+/**
+ * Emits a Markdown table as one chunk, or splits oversized tables by row
+ * while repeating the header and separator rows in each piece.
+ */
+export function splitMarkdownTableLines(
+  headerLine: string,
+  separatorLine: string,
+  dataLines: string[],
+  pageNumber: number,
+): DocumentChunk[] {
   const fullTable = [headerLine, separatorLine, ...dataLines].join('\n');
   if (fullTable.length <= MAX_TABLE_CHUNK_CHARS) {
     return [
@@ -201,7 +219,7 @@ function buildTableChunks(rows: PageRow[], pageNumber: number): DocumentChunk[] 
   return chunks;
 }
 
-function flushProseSegments(segments: ProseSegment[]): DocumentChunk[] {
+export function flushProseSegments(segments: ProseSegment[]): DocumentChunk[] {
   if (segments.length === 0) {
     return [];
   }
