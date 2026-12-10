@@ -461,6 +461,9 @@ export function ChatWorkspace({
               }
 
               if (isRefusal) {
+                const selectedScopeDoc = readyDocuments.find(
+                  (d) => d.id === selectedDocId,
+                );
                 return (
                   <div key={msg.id} className="flex justify-start">
                     <div className="max-w-[90%] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3.5">
@@ -474,9 +477,21 @@ export function ChatWorkspace({
                             {REFUSAL_TEXT}
                           </p>
                           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                            Try rephrasing your question or uploading the
-                            relevant PDF.
+                            {selectedScopeDoc
+                              ? `Searched only in "${selectedScopeDoc.displayName}". Try searching all documents or rephrasing your question.`
+                              : "Searched across all ready documents. Try rephrasing your question or uploading the relevant PDF."}
                           </p>
+                          {selectedScopeDoc ? (
+                            <button
+                              type="button"
+                              disabled={streaming}
+                              onClick={() => setSelectedDocId("")}
+                              className="mt-2.5 inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
+                            >
+                              <Layers className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                              Search all documents
+                            </button>
+                          ) : null}
                           {typeof msg.durationMs === "number" ? (
                             <p className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)]">
                               <Clock className="h-3 w-3" aria-hidden="true" />
@@ -634,9 +649,30 @@ export function ChatWorkspace({
             </button>
           )}
         </div>
-        <p className="mx-auto mt-1.5 max-w-3xl text-[11px] text-[var(--text-muted)]">
-          Enter to send · Shift+Enter for new line
-        </p>
+        <div className="mx-auto mt-1.5 flex max-w-3xl flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+          <span>Enter to send · Shift+Enter for new line</span>
+          <span
+            data-testid="composer-scope-pill"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+          >
+            <Layers className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+            <span className="max-w-[200px] truncate">
+              Scope:{" "}
+              {readyDocuments.find((d) => d.id === selectedDocId)
+                ?.displayName ?? "All ready documents"}
+            </span>
+            {selectedDocId ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDocId("")}
+                aria-label="Clear document scope"
+                className="ml-0.5 rounded px-1 text-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]"
+              >
+                ×
+              </button>
+            ) : null}
+          </span>
+        </div>
       </form>
     </section>
   );

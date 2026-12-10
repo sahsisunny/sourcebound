@@ -15,6 +15,18 @@ import type { EmbeddingProvider } from '../providers/embeddings.js';
 import type { LlmProvider } from '../providers/llm.js';
 
 export const REFUSAL_MESSAGE = "I couldn't find this in your documents.";
+export const GREETING_REPLY =
+  "Hello! I'm Sourcebound. Upload your PDFs and ask me any question about them — every answer I give will cite its exact source and page.";
+
+const GREETING_PATTERN =
+  /^(?:hi|hello|hey|hiya|howdy|greetings|yo|good\s+(?:morning|afternoon|evening))(?:\s+(?:there|sourcebound))?[!.,?]*$/i;
+
+/**
+ * Returns true if the user message is a simple conversational greeting.
+ */
+export function isGreeting(question: string): boolean {
+  return GREETING_PATTERN.test(question.trim());
+}
 
 const MAX_SNIPPET_LENGTH = 240;
 const CHUNK_MARKER_REGEX = /\[chunk:([a-zA-Z0-9-]+)\]/g;
@@ -213,40 +225,47 @@ export async function answerQuestionStream(
     conversationId = created.id;
   }
 
-  const [queryEmbedding] = await embeddingProvider.embed([question], 'query');
-  if (!queryEmbedding) {
-    throw new Error('Failed to generate query embedding');
-  }
-
-  const retrievedChunks = await hybridRetrieve(pool, userId, {
-    queryText: question,
-    queryEmbedding,
-    topK,
-    documentId,
-  });
-
   let validated: ValidatedAnswer;
+  let retrievedCount = 0;
 
-  if (isRetrievalBelowThreshold(retrievedChunks, minScore)) {
-    validated = { answer: REFUSAL_MESSAGE, citations: [] };
-    onToken(REFUSAL_MESSAGE);
+  if (isGreeting(question)) {
+    validated = { answer: GREETING_REPLY, citations: [] };
+    onToken(GREETING_REPLY);
   } else {
-    const { systemPrompt, userPrompt } = buildGroundedPrompts(
-      question,
-      retrievedChunks,
-    );
-
-    let rawAnswer = '';
-    for await (const delta of llmProvider.streamAnswer({
-      systemPrompt,
-      userPrompt,
-      signal,
-    })) {
-      rawAnswer += delta;
-      onToken(delta);
+    const [queryEmbedding] = await embeddingProvider.embed([question], 'query');
+    if (!queryEmbedding) {
+      throw new Error('Failed to generate query embedding');
     }
 
-    validated = validateAndBuildCitations(rawAnswer, retrievedChunks);
+    const retrievedChunks = await hybridRetrieve(pool, userId, {
+      queryText: question,
+      queryEmbedding,
+      topK,
+      documentId,
+    });
+    retrievedCount = retrievedChunks.length;
+
+    if (isRetrievalBelowThreshold(retrievedChunks, minScore)) {
+      validated = { answer: REFUSAL_MESSAGE, citations: [] };
+      onToken(REFUSAL_MESSAGE);
+    } else {
+      const { systemPrompt, userPrompt } = buildGroundedPrompts(
+        question,
+        retrievedChunks,
+      );
+
+      let rawAnswer = '';
+      for await (const delta of llmProvider.streamAnswer({
+        systemPrompt,
+        userPrompt,
+        signal,
+      })) {
+        rawAnswer += delta;
+        onToken(delta);
+      }
+
+      validated = validateAndBuildCitations(rawAnswer, retrievedChunks);
+    }
   }
 
   await insertMessage(pool, userId, {
@@ -267,9 +286,9 @@ export async function answerQuestionStream(
     userId,
     conversationId,
     messageId: assistantMsg.id,
-    retrievedCount: retrievedChunks.length,
+    retrievedCount,
     citationCount: validated.citations.length,
-    refused: validated.citations.length === 0,
+    refused: validated.answer === REFUSAL_MESSAGE,
     durationMs: Date.now() - startMs,
   });
 
