@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { DocumentLibrary } from "../components/DocumentLibrary";
 import { type AuthUser, getMe, logout } from "../lib/api";
 
 export default function HomePage() {
@@ -105,12 +106,8 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mt-12">
-        <section className="rounded-lg border border-dashed border-stone-300 bg-white p-8 text-center">
-          <p className="text-sm text-stone-600">
-            Your library is empty — document upload is coming next
-          </p>
-        </section>
+      <main className="mt-8">
+        <DocumentLibrary />
       </main>
     </div>
   );

@@ -3,6 +3,9 @@ import { createApp } from './app.js';
 import { getEnv } from './config/env.js';
 import { runMigrations } from './db/migrate.js';
 import { getPool } from './db/pool.js';
+import { createEmbeddingProvider } from './providers/embeddings.js';
+import { LocalFileStore } from './storage/localStore.js';
+import { startIngestionWorker } from './worker/ingestionWorker.js';
 
 const MAX_MIGRATION_ATTEMPTS = 10;
 const MIGRATION_RETRY_DELAY_MS = 2000;
@@ -41,11 +44,16 @@ async function main(): Promise<void> {
 
   await runMigrationsWithRetry(pool);
 
+  const fileStore = new LocalFileStore(env.UPLOAD_DIR);
+  const embeddingProvider = createEmbeddingProvider(env);
+
   const app = createApp({
     pool,
     webOrigin: env.WEB_ORIGIN,
     isProd: env.NODE_ENV === 'production',
     enableRateLimit: true,
+    fileStore,
+    maxUploadMb: env.MAX_UPLOAD_MB,
     checkDb: async () => {
       try {
         await pool.query('SELECT 1');
@@ -56,9 +64,26 @@ async function main(): Promise<void> {
     },
   });
 
-  app.listen(env.API_PORT, () => {
+  const worker = startIngestionWorker({
+    pool,
+    fileStore,
+    embeddingProvider,
+    maxPages: env.MAX_PDF_PAGES,
+    parseTimeoutMs: env.PARSE_TIMEOUT_MS,
+  });
+
+  const server = app.listen(env.API_PORT, () => {
     console.log(`@sourcebound/api listening on port ${env.API_PORT}`);
   });
+
+  const shutdown = (): void => {
+    worker.stop();
+    server.close(() => {
+      void pool.end();
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 main().catch((err: unknown) => {

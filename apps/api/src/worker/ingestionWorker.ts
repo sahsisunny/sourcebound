@@ -1,0 +1,172 @@
+import type pg from 'pg';
+import {
+  claimNextIngestionJob,
+  completeIngestionJob,
+  failIngestionJob,
+  insertChunksAndMarkReady,
+  markVersionFailed,
+} from '../db/repos/documentsRepo.js';
+import { chunkParsedPages } from '../ingestion/chunker.js';
+import { parsePdfBuffer, PdfParseError } from '../ingestion/pdfParser.js';
+import { logError, logInfo } from '../lib/logger.js';
+import type { EmbeddingProvider } from '../providers/embeddings.js';
+import type { LocalFileStore } from '../storage/localStore.js';
+
+const POLL_INTERVAL_MS = 500;
+const MAX_TRANSIENT_ATTEMPTS = 3;
+
+export interface IngestionWorkerDeps {
+  pool: pg.Pool;
+  fileStore: LocalFileStore;
+  embeddingProvider: EmbeddingProvider;
+  maxPages: number;
+  parseTimeoutMs: number;
+}
+
+/**
+ * Claims and processes the next pending ingestion job, returning true if a job
+ * was found and processed or false if the queue was empty.
+ */
+export async function processNextJob(
+  deps: IngestionWorkerDeps,
+): Promise<boolean> {
+  const job = await claimNextIngestionJob(deps.pool);
+  if (!job) {
+    return false;
+  }
+
+  const startedAt = Date.now();
+  logInfo('ingestion.started', {
+    jobId: job.jobId,
+    documentId: job.documentId,
+    versionId: job.versionId,
+    userId: job.userId,
+    attempt: job.attempts,
+  });
+
+  try {
+    const buffer = await deps.fileStore.readPdf(job.fileReference);
+    const parsed = await parsePdfBuffer(buffer, {
+      maxPages: deps.maxPages,
+      timeoutMs: deps.parseTimeoutMs,
+    });
+
+    const chunks = chunkParsedPages(parsed.pages);
+    if (chunks.length === 0) {
+      throw new PdfParseError(
+        'scanned',
+        'No readable text found. This appears to be a scanned or image-only PDF.',
+      );
+    }
+
+    const embeddings = await deps.embeddingProvider.embed(
+      chunks.map((c) => c.text),
+    );
+    const chunksWithEmbeddings = chunks.map((chunk, idx) => {
+      const embedding = embeddings[idx];
+      if (!embedding) {
+        throw new Error('Embedding count mismatch');
+      }
+      return {
+        ...chunk,
+        embedding,
+      };
+    });
+
+    await insertChunksAndMarkReady(deps.pool, job.userId, {
+      documentId: job.documentId,
+      versionId: job.versionId,
+      pageCount: parsed.pageCount,
+      chunks: chunksWithEmbeddings,
+    });
+
+    await completeIngestionJob(deps.pool, job.jobId);
+
+    logInfo('ingestion.completed', {
+      jobId: job.jobId,
+      documentId: job.documentId,
+      versionId: job.versionId,
+      userId: job.userId,
+      pageCount: parsed.pageCount,
+      chunkCount: chunks.length,
+      durationMs: Date.now() - startedAt,
+    });
+  } catch (err) {
+    const durationMs = Date.now() - startedAt;
+
+    if (err instanceof PdfParseError) {
+      await markVersionFailed(deps.pool, job.userId, {
+        versionId: job.versionId,
+        reason: err.message,
+      });
+      await failIngestionJob(deps.pool, job.jobId, err.code, false);
+
+      logError('ingestion.failed', {
+        jobId: job.jobId,
+        documentId: job.documentId,
+        versionId: job.versionId,
+        userId: job.userId,
+        errorCode: err.code,
+        retryable: false,
+        durationMs,
+      });
+      return true;
+    }
+
+    const errorCode = err instanceof Error ? err.name : 'UNKNOWN_ERROR';
+    const retryable = job.attempts < MAX_TRANSIENT_ATTEMPTS;
+
+    if (!retryable) {
+      await markVersionFailed(deps.pool, job.userId, {
+        versionId: job.versionId,
+        reason: 'Document processing failed. Please retry the upload.',
+      });
+    }
+    await failIngestionJob(deps.pool, job.jobId, errorCode, retryable);
+
+    logError('ingestion.failed', {
+      jobId: job.jobId,
+      documentId: job.documentId,
+      versionId: job.versionId,
+      userId: job.userId,
+      errorCode,
+      retryable,
+      durationMs,
+    });
+  }
+
+  return true;
+}
+
+/**
+ * Starts a polling background ingestion worker and returns a stop handle.
+ */
+export function startIngestionWorker(deps: IngestionWorkerDeps): {
+  stop: () => void;
+} {
+  let stopped = false;
+  let running = false;
+
+  const timer = setInterval(() => {
+    if (stopped || running) {
+      return;
+    }
+    running = true;
+    void processNextJob(deps)
+      .catch((err: unknown) => {
+        logError('ingestion.worker_tick_error', {
+          errorCode: err instanceof Error ? err.name : 'UNKNOWN_ERROR',
+        });
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, POLL_INTERVAL_MS);
+
+  return {
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
+}

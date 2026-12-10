@@ -5,6 +5,16 @@ export interface AuthUser {
   email: string;
 }
 
+export interface DocumentItem {
+  id: string;
+  displayName: string;
+  versionNumber: number;
+  status: "processing" | "ready" | "failed";
+  failureReason: string | null;
+  pageCount: number | null;
+  createdAt: string;
+}
+
 /**
  * Error thrown when an API request returns a non-2xx HTTP status.
  */
@@ -55,6 +65,56 @@ function extractAuthUser(payload: unknown): AuthUser {
   }
 
   throw new Error("Invalid user response from server");
+}
+
+function isDocumentStatus(
+  value: unknown,
+): value is DocumentItem["status"] {
+  return value === "processing" || value === "ready" || value === "failed";
+}
+
+function extractDocumentItem(payload: unknown): DocumentItem {
+  const candidate =
+    isRecord(payload) && isRecord(payload.document)
+      ? payload.document
+      : payload;
+
+  if (
+    isRecord(candidate) &&
+    typeof candidate.id === "string" &&
+    typeof candidate.displayName === "string" &&
+    typeof candidate.versionNumber === "number" &&
+    isDocumentStatus(candidate.status) &&
+    (candidate.failureReason === null ||
+      typeof candidate.failureReason === "string") &&
+    (candidate.pageCount === null || typeof candidate.pageCount === "number") &&
+    typeof candidate.createdAt === "string"
+  ) {
+    return {
+      id: candidate.id,
+      displayName: candidate.displayName,
+      versionNumber: candidate.versionNumber,
+      status: candidate.status,
+      failureReason: candidate.failureReason,
+      pageCount: candidate.pageCount,
+      createdAt: candidate.createdAt,
+    };
+  }
+
+  throw new Error("Invalid document response from server");
+}
+
+function extractDocumentList(payload: unknown): DocumentItem[] {
+  const candidate =
+    isRecord(payload) && Array.isArray(payload.documents)
+      ? payload.documents
+      : payload;
+
+  if (!Array.isArray(candidate)) {
+    throw new Error("Invalid documents list response from server");
+  }
+
+  return candidate.map(extractDocumentItem);
 }
 
 /**
@@ -146,4 +206,35 @@ export async function login(
  */
 export async function logout(): Promise<void> {
   await apiFetch<void>("/auth/logout", { method: "POST" });
+}
+
+/**
+ * Lists all documents owned by the authenticated user.
+ */
+export async function listDocuments(): Promise<DocumentItem[]> {
+  const data = await apiFetch<unknown>("/documents", { method: "GET" });
+  return extractDocumentList(data);
+}
+
+/**
+ * Uploads a PDF document for background ingestion.
+ */
+export async function uploadDocument(file: File): Promise<DocumentItem> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const data = await apiFetch<unknown>("/documents", {
+    method: "POST",
+    body: formData,
+  });
+  return extractDocumentItem(data);
+}
+
+/**
+ * Retries ingestion for a failed document.
+ */
+export async function retryDocument(id: string): Promise<void> {
+  await apiFetch<void>(`/documents/${encodeURIComponent(id)}/retry`, {
+    method: "POST",
+  });
 }

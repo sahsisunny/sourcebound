@@ -8,6 +8,8 @@ import { AppError } from './lib/errors.js';
 import { logError } from './lib/logger.js';
 import { createCsrfMiddleware } from './middleware/csrf.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createDocumentsRouter } from './routes/documents.js';
+import { LocalFileStore } from './storage/localStore.js';
 
 export interface AppDeps {
   checkDb: () => Promise<boolean>;
@@ -15,6 +17,8 @@ export interface AppDeps {
   webOrigin?: string;
   isProd?: boolean;
   enableRateLimit?: boolean;
+  fileStore?: LocalFileStore;
+  maxUploadMb?: number;
 }
 
 /**
@@ -59,6 +63,15 @@ export function createApp(deps: AppDeps): express.Express {
       createAuthRouter({
         pool: deps.pool,
         isProd,
+        enableRateLimit: deps.enableRateLimit,
+      }),
+    );
+    app.use(
+      '/documents',
+      createDocumentsRouter({
+        pool: deps.pool,
+        fileStore: deps.fileStore ?? new LocalFileStore(env.UPLOAD_DIR),
+        maxUploadMb: deps.maxUploadMb ?? env.MAX_UPLOAD_MB,
         enableRateLimit: deps.enableRateLimit,
       }),
     );

@@ -1,0 +1,250 @@
+import crypto from 'node:crypto';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
+import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
+import type pg from 'pg';
+import { z } from 'zod';
+import {
+  createDocumentWithVersion,
+  getActiveVersionFile,
+  getDocumentById,
+  listDocuments,
+  retryFailedVersion,
+} from '../db/repos/documentsRepo.js';
+import {
+  AppError,
+  NotFoundError,
+  ValidationError,
+} from '../lib/errors.js';
+import { logInfo } from '../lib/logger.js';
+import { createAuthMiddleware } from '../middleware/auth.js';
+import {
+  type LocalFileStore,
+  sanitizeDisplayName,
+} from '../storage/localStore.js';
+
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const UPLOAD_RATE_LIMIT_MAX = 30;
+const PDF_MAGIC_HEADER = '%PDF-';
+
+const uuidSchema = z.string().uuid();
+
+export interface DocumentsRouterDeps {
+  pool: pg.Pool;
+  fileStore: LocalFileStore;
+  maxUploadMb: number;
+  enableRateLimit?: boolean;
+}
+
+function parseUuidOrThrowNotFound(rawId: unknown): string {
+  const parsed = uuidSchema.safeParse(rawId);
+  if (!parsed.success) {
+    throw new NotFoundError('Document not found');
+  }
+  return parsed.data;
+}
+
+/**
+ * Creates the /documents router for uploading, listing, inspecting,
+ * downloading, and retrying PDF documents.
+ */
+export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
+  const router = Router();
+  const requireAuth = createAuthMiddleware(deps.pool);
+  const useRateLimit = deps.enableRateLimit ?? true;
+
+  const uploadRateLimiter = useRateLimit
+    ? rateLimit({
+        windowMs: RATE_LIMIT_WINDOW_MS,
+        limit: UPLOAD_RATE_LIMIT_MAX,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: { error: 'Too many uploads, please try again later.' },
+      })
+    : (_req: Request, _res: Response, next: NextFunction) => {
+        next();
+      };
+
+  const maxFileBytes = Math.floor(deps.maxUploadMb * 1024 * 1024);
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: maxFileBytes,
+      files: 1,
+    },
+  });
+
+  const handleSingleUpload = (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): void => {
+    upload.single('file')(req, res, (err: unknown) => {
+      if (!err) {
+        next();
+        return;
+      }
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          next(
+            new AppError(
+              413,
+              'FILE_TOO_LARGE',
+              `File exceeds the ${deps.maxUploadMb} MB limit.`,
+            ),
+          );
+          return;
+        }
+        next(new ValidationError('Invalid file upload request.'));
+        return;
+      }
+      next(err);
+    });
+  };
+
+  router.use(requireAuth);
+
+  router.post(
+    '/upload',
+    uploadRateLimiter,
+    handleSingleUpload,
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const userId = req.auth!.userId;
+        const file = req.file;
+
+        if (!file || file.buffer.length === 0) {
+          throw new ValidationError('Uploaded file is empty.');
+        }
+
+        const header = file.buffer.subarray(0, PDF_MAGIC_HEADER.length).toString('ascii');
+        if (header !== PDF_MAGIC_HEADER) {
+          throw new ValidationError(
+            'Invalid file type. Only valid PDF files are accepted.',
+          );
+        }
+
+        const displayName = sanitizeDisplayName(file.originalname);
+        const contentHash = crypto
+          .createHash('sha256')
+          .update(file.buffer)
+          .digest('hex');
+        const versionId = crypto.randomUUID();
+
+        const fileReference = await deps.fileStore.savePdf(
+          userId,
+          versionId,
+          file.buffer,
+        );
+
+        try {
+          const document = await createDocumentWithVersion(deps.pool, userId, {
+            versionId,
+            displayName,
+            fileReference,
+            contentHash,
+          });
+
+          logInfo('document.uploaded', {
+            documentId: document.id,
+            versionId,
+            userId,
+          });
+
+          res.status(202).json({ document });
+        } catch (err) {
+          await deps.fileStore.deleteFile(fileReference).catch(() => undefined);
+          throw err;
+        }
+      })().catch(next);
+    },
+  );
+
+  router.get('/', (req: Request, res: Response, next: NextFunction) => {
+    void (async () => {
+      const documents = await listDocuments(deps.pool, req.auth!.userId);
+      res.status(200).json({ documents });
+    })().catch(next);
+  });
+
+  router.get('/:id', (req: Request, res: Response, next: NextFunction) => {
+    void (async () => {
+      const documentId = parseUuidOrThrowNotFound(req.params.id);
+      const document = await getDocumentById(
+        deps.pool,
+        req.auth!.userId,
+        documentId,
+      );
+      if (!document) {
+        throw new NotFoundError('Document not found');
+      }
+      res.status(200).json({ document });
+    })().catch(next);
+  });
+
+  router.get(
+    '/:id/download',
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const documentId = parseUuidOrThrowNotFound(req.params.id);
+        const file = await getActiveVersionFile(
+          deps.pool,
+          req.auth!.userId,
+          documentId,
+        );
+        if (!file) {
+          throw new NotFoundError('Document not found');
+        }
+
+        const buffer = await deps.fileStore.readPdf(file.fileReference);
+        const safeName = sanitizeDisplayName(file.displayName).replace(
+          /"/g,
+          '',
+        );
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="${safeName}"`,
+        );
+        res.status(200).send(buffer);
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/:id/retry',
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const documentId = parseUuidOrThrowNotFound(req.params.id);
+        const result = await retryFailedVersion(
+          deps.pool,
+          req.auth!.userId,
+          documentId,
+        );
+
+        if (result.outcome === 'not_found') {
+          throw new NotFoundError('Document not found');
+        }
+        if (result.outcome === 'not_failed') {
+          throw new ValidationError('Only failed documents can be retried.');
+        }
+
+        logInfo('document.retried', {
+          documentId: result.document.id,
+          versionId: result.document.activeVersionId,
+          userId: req.auth!.userId,
+        });
+
+        res.status(202).json({ document: result.document });
+      })().catch(next);
+    },
+  );
+
+  return router;
+}

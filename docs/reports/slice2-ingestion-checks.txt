@@ -1,0 +1,25 @@
+
+> typecheck
+> npm run typecheck --workspaces
+
+
+> typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @sourcebound/web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> lint
+> eslint apps/
+
+
+/Users/sunnysahsi/Desktop/assignment/apps/api/src/storage/localStore.ts
+  12:42  error  Unexpected control character(s) in regular expression: \x00, \x1f  no-control-regex
+
+/Users/sunnysahsi/Desktop/assignment/apps/api/tests/upload-ingestion.test.ts
+  6:8  error  'request' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (2 errors, 0 warnings)
+
