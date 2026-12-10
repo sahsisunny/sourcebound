@@ -1,0 +1,64 @@
+import type pg from 'pg';
+import { createApp } from './app.js';
+import { getEnv } from './config/env.js';
+import { runMigrations } from './db/migrate.js';
+import { getPool } from './db/pool.js';
+
+const MAX_MIGRATION_ATTEMPTS = 10;
+const MIGRATION_RETRY_DELAY_MS = 2000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function runMigrationsWithRetry(pool: pg.Pool): Promise<void> {
+  for (let attempt = 1; attempt <= MAX_MIGRATION_ATTEMPTS; attempt += 1) {
+    try {
+      const applied = await runMigrations(pool);
+      console.log(`Migrations ready (applied: ${applied.length})`);
+      return;
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : 'UNKNOWN';
+      console.warn(
+        `Database migration attempt ${attempt}/${MAX_MIGRATION_ATTEMPTS} failed (code=${code})`,
+      );
+      if (attempt === MAX_MIGRATION_ATTEMPTS) {
+        throw err;
+      }
+      await sleep(MIGRATION_RETRY_DELAY_MS);
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  const env = getEnv();
+  const pool = getPool();
+
+  await runMigrationsWithRetry(pool);
+
+  const app = createApp({
+    checkDb: async () => {
+      try {
+        await pool.query('SELECT 1');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+
+  app.listen(env.API_PORT, () => {
+    console.log(`@sourcebound/api listening on port ${env.API_PORT}`);
+  });
+}
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : 'Startup failure';
+  console.error('Failed to start API:', message);
+  process.exit(1);
+});
