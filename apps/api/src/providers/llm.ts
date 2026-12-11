@@ -27,6 +27,181 @@ const openAiStreamChunkSchema = z.object({
     .optional(),
 });
 
+const geminiStreamChunkSchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z
+          .object({
+            parts: z
+              .array(
+                z.object({
+                  text: z.string().optional(),
+                }),
+              )
+              .optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+
+const anthropicStreamChunkSchema = z.object({
+  type: z.string(),
+  delta: z
+    .object({
+      type: z.string().optional(),
+      text: z.string().optional(),
+    })
+    .optional(),
+});
+
+interface LlmFetchOptions {
+  provider: 'openai' | 'gemini' | 'anthropic';
+  providerLabel: string;
+  model: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+  signal?: AbortSignal;
+  quotaPattern: RegExp;
+  systemChars: number;
+  userChars: number;
+}
+
+async function fetchLlmStreamWithRetry(
+  opts: LlmFetchOptions,
+): Promise<{ body: ReadableStream<Uint8Array>; status: number }> {
+  const maxAttempts = 3;
+  logInfo('llm.request', {
+    provider: opts.provider,
+    model: opts.model,
+    endpoint: opts.url.split('?')[0] ?? opts.url,
+    systemChars: opts.systemChars,
+    userChars: opts.userChars,
+    maxTokens: 450,
+    temperature: 0.1,
+    stream: true,
+  });
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const response = await fetch(opts.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...opts.headers,
+      },
+      signal: opts.signal,
+      body: JSON.stringify(opts.body),
+    });
+
+    if (response.ok) {
+      if (!response.body) {
+        throw new Error(`${opts.providerLabel} chat response body is empty`);
+      }
+      return { body: response.body, status: response.status };
+    }
+
+    if (response.status === 429 && attempt < maxAttempts) {
+      const errorText = await response.text().catch(() => '');
+      if (opts.quotaPattern.test(errorText)) {
+        throw new ServiceUnavailableError(
+          `${opts.providerLabel} API quota exceeded. Please check your plan or billing details.`,
+          'LLM_QUOTA_EXCEEDED',
+        );
+      }
+      const retryAfterSec = Number(response.headers.get('retry-after'));
+      const delayMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, 15_000)
+          : attempt * 3000;
+      logInfo('llm.rate_limited_retry', {
+        model: opts.model,
+        attempt,
+        delayMs,
+      });
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      continue;
+    }
+
+    if (response.status === 429) {
+      logError('llm.rate_limited', { model: opts.model, status: 429 });
+      throw new ServiceUnavailableError(
+        `${opts.providerLabel} rate limit reached. Please wait a few seconds and try again.`,
+        'LLM_RATE_LIMITED',
+      );
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      logError('llm.auth_failed', {
+        model: opts.model,
+        status: response.status,
+      });
+      throw new ServiceUnavailableError(
+        `${opts.providerLabel} API key was rejected. Please verify LLM_API_KEY in .env.`,
+        'MODEL_NOT_CONFIGURED',
+      );
+    }
+
+    const errorDetail = await response.text().catch(() => '');
+    logError('llm.request_failed', {
+      provider: opts.provider,
+      model: opts.model,
+      status: response.status,
+      detail: errorDetail.replace(/\s+/g, ' ').trim().slice(0, 180),
+    });
+    throw new Error(
+      `${opts.providerLabel} chat request failed with status ${response.status}`,
+    );
+  }
+
+  throw new Error(`${opts.providerLabel} chat request failed`);
+}
+
+async function* iterateSseJsonPayloads(
+  body: ReadableStream<Uint8Array>,
+): AsyncIterable<unknown> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) {
+          continue;
+        }
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') {
+          return;
+        }
+        if (!data) {
+          continue;
+        }
+
+        try {
+          yield JSON.parse(data) as unknown;
+        } catch {
+          continue;
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export interface OpenAiLlmOptions {
   apiKey: string;
   model: string;
@@ -45,138 +220,200 @@ export class OpenAiLlmProvider implements LlmProvider {
   }
 
   public async *streamAnswer(input: StreamAnswerInput): AsyncIterable<string> {
-    const maxAttempts = 3;
-    let response: Response | null = null;
+    const startedAt = Date.now();
+    const { body, status } = await fetchLlmStreamWithRetry({
+      provider: 'openai',
+      providerLabel: 'OpenAI',
+      model: this.model,
+      url: 'https://api.openai.com/v1/chat/completions',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: {
+        model: this.model,
+        stream: true,
+        temperature: 0.1,
+        max_tokens: 450,
+        messages: [
+          { role: 'system', content: input.systemPrompt },
+          { role: 'user', content: input.userPrompt },
+        ],
+      },
+      signal: input.signal,
+      quotaPattern: /insufficient_quota/i,
+      systemChars: input.systemPrompt.length,
+      userChars: input.userPrompt.length,
+    });
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        signal: input.signal,
-        body: JSON.stringify({
-          model: this.model,
-          stream: true,
-          temperature: 0.1,
-          max_tokens: 450,
-          messages: [
-            { role: 'system', content: input.systemPrompt },
-            { role: 'user', content: input.userPrompt },
-          ],
-        }),
-      });
-
-      if (response.ok) {
-        break;
-      }
-
-      if (response.status === 429 && attempt < maxAttempts) {
-        const errorText = await response.text().catch(() => '');
-        if (/insufficient_quota/i.test(errorText)) {
-          throw new ServiceUnavailableError(
-            'OpenAI API quota exceeded. Please check your plan or billing details.',
-            'LLM_QUOTA_EXCEEDED',
-          );
-        }
-        const retryAfterSec = Number(response.headers.get('retry-after'));
-        const delayMs =
-          Number.isFinite(retryAfterSec) && retryAfterSec > 0
-            ? Math.min(retryAfterSec * 1000, 15_000)
-            : attempt * 3000;
-        logInfo('llm.rate_limited_retry', {
-          model: this.model,
-          attempt,
-          delayMs,
-        });
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+    let chunkCount = 0;
+    let outputChars = 0;
+    for await (const payload of iterateSseJsonPayloads(body)) {
+      const parsed = openAiStreamChunkSchema.safeParse(payload);
+      if (!parsed.success) {
         continue;
       }
-
-      if (response.status === 429) {
-        logError('llm.rate_limited', { model: this.model, status: 429 });
-        throw new ServiceUnavailableError(
-          'OpenAI rate limit reached. Please wait a few seconds and try again.',
-          'LLM_RATE_LIMITED',
-        );
+      const delta = parsed.data.choices?.[0]?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        chunkCount += 1;
+        outputChars += delta.length;
+        yield delta;
       }
+    }
+    logInfo('llm.response', {
+      provider: 'openai',
+      model: this.model,
+      status,
+      chunkCount,
+      outputChars,
+      durationMs: Date.now() - startedAt,
+    });
+  }
+}
 
-      if (response.status === 401 || response.status === 403) {
-        logError('llm.auth_failed', {
-          model: this.model,
-          status: response.status,
-        });
-        throw new ServiceUnavailableError(
-          'OpenAI API key was rejected. Please verify LLM_API_KEY in .env.',
-          'MODEL_NOT_CONFIGURED',
-        );
+export interface GeminiLlmOptions {
+  apiKey: string;
+  model: string;
+}
+
+/**
+ * Google Gemini generateContent SSE streaming provider using native fetch.
+ */
+export class GeminiLlmProvider implements LlmProvider {
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(opts: GeminiLlmOptions) {
+    this.apiKey = opts.apiKey;
+    this.model = opts.model;
+  }
+
+  public async *streamAnswer(input: StreamAnswerInput): AsyncIterable<string> {
+    const startedAt = Date.now();
+    const modelId = encodeURIComponent(this.model);
+    const { body, status } = await fetchLlmStreamWithRetry({
+      provider: 'gemini',
+      providerLabel: 'Gemini',
+      model: this.model,
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:streamGenerateContent?alt=sse`,
+      headers: {
+        'x-goog-api-key': this.apiKey,
+      },
+      body: {
+        systemInstruction: {
+          parts: [{ text: input.systemPrompt }],
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: input.userPrompt }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 450,
+        },
+      },
+      signal: input.signal,
+      quotaPattern: /quota|resource_exhausted/i,
+      systemChars: input.systemPrompt.length,
+      userChars: input.userPrompt.length,
+    });
+
+    let chunkCount = 0;
+    let outputChars = 0;
+    for await (const payload of iterateSseJsonPayloads(body)) {
+      const parsed = geminiStreamChunkSchema.safeParse(payload);
+      if (!parsed.success) {
+        continue;
       }
+      const parts = parsed.data.candidates?.[0]?.content?.parts ?? [];
+      for (const part of parts) {
+        if (typeof part.text === 'string' && part.text.length > 0) {
+          chunkCount += 1;
+          outputChars += part.text.length;
+          yield part.text;
+        }
+      }
+    }
+    logInfo('llm.response', {
+      provider: 'gemini',
+      model: this.model,
+      status,
+      chunkCount,
+      outputChars,
+      durationMs: Date.now() - startedAt,
+    });
+  }
+}
 
-      logError('llm.request_failed', {
+export interface AnthropicLlmOptions {
+  apiKey: string;
+  model: string;
+}
+
+/**
+ * Anthropic Messages SSE streaming provider using native fetch.
+ */
+export class AnthropicLlmProvider implements LlmProvider {
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(opts: AnthropicLlmOptions) {
+    this.apiKey = opts.apiKey;
+    this.model = opts.model;
+  }
+
+  public async *streamAnswer(input: StreamAnswerInput): AsyncIterable<string> {
+    const startedAt = Date.now();
+    const { body, status } = await fetchLlmStreamWithRetry({
+      provider: 'anthropic',
+      providerLabel: 'Anthropic',
+      model: this.model,
+      url: 'https://api.anthropic.com/v1/messages',
+      headers: {
+        'x-api-key': this.apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: {
         model: this.model,
-        status: response.status,
-      });
-      throw new Error(`OpenAI chat request failed with status ${response.status}`);
-    }
+        stream: true,
+        max_tokens: 450,
+        temperature: 0.1,
+        system: input.systemPrompt,
+        messages: [{ role: 'user', content: input.userPrompt }],
+      },
+      signal: input.signal,
+      quotaPattern: /credit|quota|billing/i,
+      systemChars: input.systemPrompt.length,
+      userChars: input.userPrompt.length,
+    });
 
-    if (!response || !response.ok) {
-      throw new Error('OpenAI chat request failed');
-    }
-
-    if (!response.body) {
-      throw new Error('OpenAI chat response body is empty');
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) {
-            continue;
-          }
-          const data = line.slice(5).trim();
-          if (data === '[DONE]') {
-            return;
-          }
-          if (!data) {
-            continue;
-          }
-
-          let parsedJson: unknown;
-          try {
-            parsedJson = JSON.parse(data);
-          } catch {
-            continue;
-          }
-
-          const parsed = openAiStreamChunkSchema.safeParse(parsedJson);
-          if (!parsed.success) {
-            continue;
-          }
-
-          const delta = parsed.data.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta.length > 0) {
-            yield delta;
-          }
-        }
+    let chunkCount = 0;
+    let outputChars = 0;
+    for await (const payload of iterateSseJsonPayloads(body)) {
+      const parsed = anthropicStreamChunkSchema.safeParse(payload);
+      if (!parsed.success) {
+        continue;
       }
-    } finally {
-      reader.releaseLock();
+      if (
+        parsed.data.type === 'content_block_delta' &&
+        parsed.data.delta?.type === 'text_delta' &&
+        typeof parsed.data.delta.text === 'string' &&
+        parsed.data.delta.text.length > 0
+      ) {
+        chunkCount += 1;
+        outputChars += parsed.data.delta.text.length;
+        yield parsed.data.delta.text;
+      }
     }
+    logInfo('llm.response', {
+      provider: 'anthropic',
+      model: this.model,
+      status,
+      chunkCount,
+      outputChars,
+      durationMs: Date.now() - startedAt,
+    });
   }
 }
 
@@ -381,6 +618,24 @@ export function createLlmProvider(env: Env): LlmProvider {
     return new UnconfiguredLlmProvider(
       'Model not configured: please set LLM_API_KEY in .env.',
     );
+  }
+
+  if (env.LLM_PROVIDER === 'gemini') {
+    const model =
+      env.LLM_MODEL === 'gpt-4o-mini' ? 'gemini-3.5-flash-lite' : env.LLM_MODEL;
+    return new GeminiLlmProvider({
+      apiKey,
+      model,
+    });
+  }
+
+  if (env.LLM_PROVIDER === 'anthropic') {
+    const model =
+      env.LLM_MODEL === 'gpt-4o-mini' ? 'claude-haiku-4-5' : env.LLM_MODEL;
+    return new AnthropicLlmProvider({
+      apiKey,
+      model,
+    });
   }
 
   return new OpenAiLlmProvider({

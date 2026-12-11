@@ -53,11 +53,26 @@ export function createApp(deps: AppDeps): express.Express {
       if (req.path === '/health' && res.statusCode < 400) {
         return;
       }
+      const reqKeys =
+        req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+          ? Object.keys(req.body as Record<string, unknown>).join(',')
+          : '';
+      const contentType = String(res.getHeader('content-type') ?? '');
+      const resType = contentType.includes('text/event-stream')
+        ? 'sse'
+        : contentType.includes('application/json')
+          ? 'json'
+          : contentType
+            ? contentType.split(';')[0] ?? ''
+            : '';
+
       logInfo('http.request', {
         method: req.method,
         path: req.path,
         statusCode: res.statusCode,
         durationMs: Date.now() - startedAt,
+        ...(reqKeys ? { reqKeys } : {}),
+        ...(resType ? { resType } : {}),
       });
     });
     next();

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
 import { ServiceUnavailableError } from '../lib/errors.js';
+import { logInfo } from '../lib/logger.js';
 
 export type EmbeddingInputType = 'document' | 'query';
 
@@ -226,6 +227,18 @@ export class VoyageEmbeddingProvider implements EmbeddingProvider {
     batch: string[],
     inputType?: EmbeddingInputType,
   ): Promise<number[][]> {
+    const startedAt = Date.now();
+    const inputChars = batch.reduce((sum, text) => sum + text.length, 0);
+    logInfo('embedding.request', {
+      provider: 'voyage',
+      model: this.model,
+      endpoint: 'https://api.voyageai.com/v1/embeddings',
+      inputType: inputType ?? 'document',
+      batchSize: batch.length,
+      inputChars,
+      dimensions: this.dimensions,
+    });
+
     for (let attempt = 1; attempt <= this.maxRetries; attempt += 1) {
       const response = await fetch('https://api.voyageai.com/v1/embeddings', {
         method: 'POST',
@@ -272,6 +285,14 @@ export class VoyageEmbeddingProvider implements EmbeddingProvider {
       }
 
       const sorted = [...parsed.data].sort((a, b) => a.index - b.index);
+      logInfo('embedding.response', {
+        provider: 'voyage',
+        model: this.model,
+        status: response.status,
+        vectorCount: sorted.length,
+        dimensions: this.dimensions,
+        durationMs: Date.now() - startedAt,
+      });
       return sorted.map((item) => item.embedding);
     }
 
