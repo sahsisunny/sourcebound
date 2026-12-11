@@ -1,4 +1,0 @@
-Captured 00-landing-light.png
-Captured 01-login-light.png
-Captured 02-signup-light.png
-Captured 03-empty-library-light.png

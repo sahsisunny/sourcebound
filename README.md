@@ -86,11 +86,12 @@ From [docs/threat-model.md](docs/threat-model.md):
 
 ---
 
-## 6. Evaluation Results
+## 6. Verification & Evaluation
 
-- **Automated Tests (`docs/reports/cleanup-checks.txt`):** **18 / 18 test files, 84 / 84 tests passed** (`apps/api`: 15 files / 65 tests; `apps/web`: 3 files / 19 tests), with `tsc --noEmit` and `eslint apps/` clean.
-- **Evaluation Set (`npx --prefix apps/api tsx research/eval.ts`, full output in [docs/reports/eval-report.txt](docs/reports/eval-report.txt)):**
-  - Offline deterministic provider (`FakeEmbeddingProvider` + `FakeLlmProvider`): **20 / 24 passed (83%)** (direct: 4/4, table: 4/6, multi-page: 2/3, unanswerable: 4/4, general-knowledge bait: 3/3, prompt-injection containment: 2/2).
+- **Automated Checks & Tests:** Run `npm run typecheck`, `npm run lint`, and `npm test` (with Postgres running per §1) to verify the full API and Web test suites.
+- **Evaluation Set (`npx --prefix apps/api tsx research/eval.ts`):**
+  - **Pipeline smoke test (`FakeEmbeddingProvider` + `FakeLlmProvider`):** **20 / 24 passed (83%)** — this verifies end-to-end retrieval, refusal, citation, and prompt-injection plumbing only, not product answer quality.
+  - **Real-provider evaluation (OpenAI / Gemini / Anthropic + Voyage AI):** **NOT RUN** until measured with live API keys.
 
 ---
 
@@ -110,7 +111,7 @@ From [docs/threat-model.md](docs/threat-model.md):
 
 ## 8. Known Limitations
 
-- Real OpenAI API end-to-end eval was **NOT RUN** because no API keys were provided.
+- Real-provider end-to-end evaluation (`OpenAI` / `Gemini` / `Anthropic` + `Voyage AI`) is **NOT RUN** until measured with live API keys.
 - Scanned image-only PDFs are rejected with a clear message (no OCR).
 - Complex borderless or merged-cell tables may not align cleanly under coordinate clustering.
 - Deleting a document hard-deletes chat turns that cited it rather than redacting citations in place.
