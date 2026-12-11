@@ -23,7 +23,7 @@ const POLL_INTERVAL_MS = 500;
 const MAX_TRANSIENT_ATTEMPTS = 3;
 const DEFAULT_JOB_TIMEOUT_MS = 180_000;
 
-export class IngestionTimeoutError extends Error {
+class IngestionTimeoutError extends Error {
   readonly code = 'timeout';
   constructor(timeoutMs: number) {
     super(

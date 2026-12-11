@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type pg from 'pg';
 
-export type VersionStatus = 'processing' | 'ready' | 'failed';
+type VersionStatus = 'processing' | 'ready' | 'failed';
 
 export interface DocumentSummary {
   id: string;
@@ -51,7 +51,7 @@ export type RetryVersionResult =
   | { outcome: 'not_failed'; status: VersionStatus }
   | { outcome: 'requeued'; document: DocumentSummary };
 
-export interface ChunkInsertInput {
+interface ChunkInsertInput {
   pageStart: number;
   pageEnd: number;
   kind: 'text' | 'table';

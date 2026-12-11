@@ -44,15 +44,6 @@ export class ConflictError extends AppError {
   }
 }
 
-export class RateLimitError extends AppError {
-  constructor(
-    message = 'Too many attempts, please try again later.',
-    code = 'RATE_LIMITED',
-  ) {
-    super(429, code, message);
-  }
-}
-
 export class ServiceUnavailableError extends AppError {
   constructor(
     message = 'Model not configured.',

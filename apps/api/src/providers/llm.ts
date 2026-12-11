@@ -202,7 +202,7 @@ async function* iterateSseJsonPayloads(
   }
 }
 
-export interface OpenAiLlmOptions {
+interface OpenAiLlmOptions {
   apiKey: string;
   model: string;
 }

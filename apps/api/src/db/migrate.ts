@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { getPool } from './pool.js';
+import { logError, logInfo } from '../lib/logger.js';
 
 async function resolveMigrationsDir(): Promise<string> {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -81,12 +82,12 @@ if (isDirectExecution) {
   const pool = getPool();
   runMigrations(pool)
     .then((applied) => {
-      console.log(`Migrations complete. Applied: ${applied.length}`);
+      logInfo('db.migrations_complete', { appliedCount: applied.length });
       return pool.end();
     })
     .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown migration error';
-      console.error('Migration failed:', message);
+      const errorName = err instanceof Error ? err.name : 'UnknownError';
+      logError('db.migration_failed', { errorName });
       void pool.end().finally(() => {
         process.exit(1);
       });

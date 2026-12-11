@@ -8,7 +8,7 @@ let defaultPool: pg.Pool | null = null;
 /**
  * Creates a new PostgreSQL connection pool for the given connection string.
  */
-export function createPool(connectionString: string): pg.Pool {
+function createPool(connectionString: string): pg.Pool {
   return new Pool({ connectionString });
 }
 

@@ -7,7 +7,7 @@ import { resetStaleRunningJobs } from './db/repos/documentsRepo.js';
 import { createEmbeddingProvider } from './providers/embeddings.js';
 import { createLlmProvider } from './providers/llm.js';
 import { LocalFileStore } from './storage/localStore.js';
-import { logInfo } from './lib/logger.js';
+import { logError, logInfo } from './lib/logger.js';
 import { startIngestionWorker } from './worker/ingestionWorker.js';
 
 const MAX_MIGRATION_ATTEMPTS = 10;
@@ -23,16 +23,18 @@ async function runMigrationsWithRetry(pool: pg.Pool): Promise<void> {
   for (let attempt = 1; attempt <= MAX_MIGRATION_ATTEMPTS; attempt += 1) {
     try {
       const applied = await runMigrations(pool);
-      console.log(`Migrations ready (applied: ${applied.length})`);
+      logInfo('db.migrations_ready', { appliedCount: applied.length });
       return;
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
           ? String((err as { code: unknown }).code)
           : 'UNKNOWN';
-      console.warn(
-        `Database migration attempt ${attempt}/${MAX_MIGRATION_ATTEMPTS} failed (code=${code})`,
-      );
+      logError('db.migration_retry', {
+        attempt,
+        maxAttempts: MAX_MIGRATION_ATTEMPTS,
+        code,
+      });
       if (attempt === MAX_MIGRATION_ATTEMPTS) {
         throw err;
       }
@@ -48,7 +50,7 @@ async function main(): Promise<void> {
   await runMigrationsWithRetry(pool);
   const resetCount = await resetStaleRunningJobs(pool);
   if (resetCount > 0) {
-    console.log(`Re-queued ${resetCount} stale ingestion job(s)`);
+    logInfo('ingestion.requeued_stale', { count: resetCount });
   }
 
   const fileStore = new LocalFileStore(env.UPLOAD_DIR);
@@ -97,7 +99,7 @@ async function main(): Promise<void> {
   });
 
   const server = app.listen(env.API_PORT, () => {
-    console.log(`@sourcebound/api listening on port ${env.API_PORT}`);
+    logInfo('api.listening', { port: env.API_PORT });
   });
 
   const shutdown = (): void => {

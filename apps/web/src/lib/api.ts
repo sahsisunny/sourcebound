@@ -51,7 +51,7 @@ export interface ConversationDetail extends ConversationSummary {
   messages: ChatMessage[];
 }
 
-export interface StreamChatDonePayload {
+interface StreamChatDonePayload {
   conversationId: string;
   messageId: string;
   answer?: string;

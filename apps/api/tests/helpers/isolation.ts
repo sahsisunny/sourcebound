@@ -4,7 +4,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { runMigrations } from '../../src/db/migrate.js';
 
-export type TestAgent = ReturnType<typeof request.agent>;
+type TestAgent = ReturnType<typeof request.agent>;
 
 export interface TestUserContext {
   id: string;
