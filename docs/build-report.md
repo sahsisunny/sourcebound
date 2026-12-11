@@ -24,22 +24,7 @@ Generated at end of unattended build run.
 
 ## 3. Screenshot Index (`docs/screenshots/`)
 
-Captured via `e2e/sourcebound.e2e.mjs` against the live Docker Compose stack (`http://localhost:3100` -> `http://localhost:4000`):
-
-1. `01-signup.png` — Account creation form
-2. `02-empty-library.png` — Signed-in empty library with upload limits
-3. `03-upload-processing.png` — Document in `Processing` state
-4. `04-document-ready.png` — Document `Ready` with page count
-5. `05-cited-answer.png` — Grounded answer with clickable citation chip
-6. `06-citation-panel-open.png` — Citation panel showing source snippet, version, and page
-7. `07-not-found-refusal.png` — Out-of-scope question returning `"I couldn't find this in your documents."`
-8. `08-replace-version-prompt.png` — Same-name upload prompting Replace vs. Keep both
-9. `09-updating-state.png` — Document showing `Updating` badge while v2 processes
-10. `10-new-version-answering.png` — v2 active and answering with `[1] sample-tables.pdf v2 p.1-2`
-11. `11-failed-upload-with-reason.png` — `corrupt.pdf` failing with readable reason
-12. `12-delete-confirmation.png` — Permanent deletion confirmation dialog
-13. `13-deleted-document-gone.png` — Library empty after deleting documents
-14. `14-second-account-empty-library.png` — Second user account isolated with empty library
+Screenshots: to be regenerated.
 
 ## 4. "Decided by Agent, Unreviewed" Choices
 

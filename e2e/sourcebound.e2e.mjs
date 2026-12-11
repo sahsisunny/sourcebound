@@ -9,6 +9,7 @@ const FIXTURES_DIR = path.resolve('fixtures');
 const AXE_REPORT_PATH = path.resolve('docs/reports/axe-report.txt');
 
 async function shot(page, name) {
+  await fs.mkdir(SCREENSHOTS_DIR, { recursive: true });
   const target = path.join(SCREENSHOTS_DIR, name);
   await page.screenshot({ path: target, fullPage: true });
   console.log(`Captured ${name}`);
