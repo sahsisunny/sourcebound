@@ -69,8 +69,7 @@ Per [docs/prd.md](docs/prd.md) §6 non-goals:
 - **Teams, sharing, and roles:** Single-owner isolation is the core v1 promise; sharing expands the cross-tenant risk surface.
 - **OAuth / email verification / password reset:** Email + password with `bcryptjs` and server-side sessions suffice for v1.
 - **OCR for scanned PDFs:** Heavy and error-prone; v1 detects scanned PDFs and reports `"No readable text found"` rather than guessing.
-- **Images/charts extraction, PDF page viewer, connectors (Drive/Notion), tool-using agents:** Out of scope to keep the untrusted-input surface small.
-- **TXT/MD/DOCX upload (`DOC-2`, `DOC-3`):** Deferred in favor of reliable PDF + table ingestion.
+- **Images/charts extraction, PDF page viewer, connectors (Drive/Notion), tool-using agents:** Out of scope to keep the untrusted-input surface small. (PDF, plain text, Markdown, and DOCX are all supported.)
 
 ---
 
@@ -105,9 +104,12 @@ Run via `npx --prefix apps/api tsx research/eval.ts` (full output in [docs/repor
 - **Voyage AI (`voyage-4` embeddings, only supported real embedding provider):**
   - **Free-tier limits (no payment method on file):** **3 RPM** (requests per minute), **10,000 TPM** (tokens per minute), and 200M free initial tokens. To stay within these limits, `VoyageEmbeddingProvider` batches chunks under ~8,000 estimated tokens per request, paces multi-batch requests, and retries HTTP `429` responses. Large multi-hundred-page PDFs will ingest slowly on a free account unless a payment method is added (which raises limits to Usage Tier 1: 2,000 RPM).
   - **Privacy / training terms:** By default under Voyage AI's Terms of Service (including free accounts without a payment method on file), submitted text may be used by Voyage AI to improve services and train models. Opting out (Zero Data Retention) requires an Organization Admin with a valid payment method on file under **Organization → Terms of Service**.
-- **OpenAI API (`gpt-4o-mini` chat):** OpenAI does **not** train on API inputs or outputs by default (policy since March 1, 2023), and retains API inputs/outputs for **up to 30 days** in abuse-monitoring logs unless Zero Data Retention (ZDR) is approved.
+- **OpenAI API (`gpt-4o-mini` chat, `LLM_PROVIDER=openai`):** OpenAI does **not** train on API inputs or outputs by default (policy since March 1, 2023), and retains API inputs/outputs for **up to 30 days** in abuse-monitoring logs unless Zero Data Retention (ZDR) is approved.
+- **Google Gemini API (`gemini-3.5-flash-lite` chat, `LLM_PROVIDER=gemini`):** Gemini Paid Tier does **not** use API inputs/outputs to train models (up to 55-day abuse-monitoring log retention); on the free tier, Google may use submitted data to improve products and train models.
+- **Anthropic Claude API (`claude-haiku-4-5` chat, `LLM_PROVIDER=anthropic`):** Anthropic's commercial API does **not** train on API inputs or outputs by default, and retains API logs for up to **30 days** unless Zero Data Retention (ZDR) is configured.
 - **Local / Fake mode:** When `LLM_PROVIDER=fake` and `EMBEDDING_PROVIDER=fake`, zero document data leaves the container.
 - **Application logs:** Document content, chunk text, questions, and answers are never logged (`PRIV-6`).
+- **Local database & volume backups (`DEL-7`):** Deleting a document or account immediately removes all rows and stored files from the active Postgres database and `/data/uploads` volume. If you take host-level filesystem snapshots or `pg_dump` backups, deleted data may persist in those external backups until your backup retention window expires or the Docker volumes are removed (`docker compose down -v`).
 
 ---
 

@@ -38,8 +38,8 @@ Status: Decided by agent, unreviewed (autonomous build run)
   1. **OpenAI API** (`gpt-4o-mini` for chat, `text-embedding-3-small` 1536-dim for embeddings).
   2. **Google Gemini API Paid Tier** (`gemini-2.5-flash` + `gemini-embedding-001`) — must be Paid Tier (free tier trains on data outside EEA/UK/CH); 55-day abuse log retention.
   3. **Anthropic Claude API** (`claude-3-5-haiku` / `claude-sonnet-4-5`) — no native embedding model, requires a second provider.
-- **Decision (Updated per user config):** **Voyage AI (`voyage-4`, `1024` dims)** for embeddings (`EMBEDDING_PROVIDER=voyage`) paired with **OpenAI (`gpt-4o-mini`)** or `fake` for chat (`LLM_PROVIDER`), both behind `EmbeddingProvider` / `LlmProvider` interfaces.
-- **Why:** User has a Voyage AI free account (`voyage-4` supports `output_dimension: 1024` and `input_type: "document" | "query"`). OpenAI `gpt-4o-mini` remains the recommended chat LLM (no training on API data by default, 30-day abuse retention).
+- **Decision (Updated per user config):** **Voyage AI (`voyage-4`, `1024` dims)** for embeddings (`EMBEDDING_PROVIDER=voyage`) paired with **OpenAI (`gpt-4o-mini`)**, **Google Gemini (`gemini-3.5-flash-lite`)**, **Anthropic Claude (`claude-haiku-4-5`)**, or `fake` for chat (`LLM_PROVIDER`), all behind `EmbeddingProvider` / `LlmProvider` interfaces using native `fetch` (zero extra SDK dependencies).
+- **Why:** User has a Voyage AI free account (`voyage-4` supports `output_dimension: 1024` and `input_type: "document" | "query"`). Supporting OpenAI (`gpt-4o-mini`), Google Gemini (`gemini-3.5-flash-lite`), and Anthropic Claude (`claude-haiku-4-5`) lets the user switch `LLM_PROVIDER=openai | gemini | anthropic` with `LLM_API_KEY`. OpenAI does not train on API data by default (30-day abuse retention); Gemini Paid Tier does not train on data (up to 55-day abuse retention), whereas Gemini free tier may use inputs for product improvement; Anthropic commercial API does not train on inputs/outputs by default (up to 30-day retention).
 - **What we give up:** Under Voyage AI's **default** Terms of Service (including free accounts without a payment method / opt-out), submitted Customer Content may be used by Voyage AI to improve services and train models; opting out requires an Organization Admin with a payment method on file (Organization → Terms of Service). Disclosed in `README.md`.
 
 ---
@@ -140,4 +140,16 @@ Status: Decided by agent, unreviewed (autonomous build run)
 - **Decision:** Add `lucide-react` in `apps/web` for tree-shaken SVG icons and `@axe-core/playwright` in `e2e/` for automated WCAG AA audits.
 - **Why:** Zero runtime network requests (CSP-safe), consistent stroke icons, and repeatable automated accessibility gating.
 - **What we give up:** Two small, well-maintained dependencies.
+
+---
+
+## ADR-12: DOCX parsing (`DOC-3`)
+
+- **Context:** Support `.docx` uploads (`DOC-3`) while keeping tables intact (`DOC-7`) and rejecting non-DOCX / corrupt files (`SEC-5`).
+- **Options considered:**
+  1. Hand-rolled `word/document.xml` parser over `jszip` (fragile across runs, styles, and table structures).
+  2. `mammoth` (`convertToHtml`) with HTML table-to-Markdown conversion and shared prose/table chunking.
+- **Decision:** Add `mammoth` in `apps/api` to convert `.docx` buffers to structured HTML, extract `<table>` blocks as intact Markdown tables and prose blocks as text chunks (`pageCount = 1`), and validate `PK\x03\x04` ZIP magic bytes on upload.
+- **Why:** Well-tested DOCX extraction for paragraphs and tables without rolling a custom OOXML parser.
+- **What we give up:** Visual page breaks are not preserved in `.docx` (stored as `page_start = 1, page_end = 1`), and one small dependency is added to `apps/api`.
 
