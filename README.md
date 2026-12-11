@@ -1,6 +1,6 @@
 # Sourcebound
 
-A multi-user, privacy-first **"chat with your documents"** web application. Users sign up, upload PDF documents (including table-heavy multi-page PDFs), and ask questions in plain language. Answers are grounded strictly in the user's active documents with server-built citations, or refused when evidence is insufficient.
+A multi-user, privacy-first **"chat with your documents"** web application. Users sign up, upload PDF, plain text, Markdown, and DOCX documents (including table-heavy multi-page PDFs), and ask questions in plain language. Answers are grounded strictly in the user's active documents with server-built citations, or refused when evidence is insufficient.
 
 ---
 
@@ -30,18 +30,20 @@ npm test
 
 ## 2. How It Works (Architecture)
 
+See [docs/architecture.md](docs/architecture.md) for detailed Mermaid architecture and execution flow diagrams.
+
 ```text
 Browser (Next.js App Router, Tailwind, SafeMarkdown, CSP)
    │  httpOnly SameSite=Lax cookie + Origin CSRF check
    ▼
 Express API (apps/api)
-   ├── /auth/*          (argon/bcryptjs, opaque SHA-256 sessions, rate-limited)
-   ├── /documents/*     (magic-byte %PDF- check, UUID local volume /data/uploads)
-   ├── /chat, /conversations/* (SSE streaming, hybrid RRF retrieval, server citations)
+   ├── /auth/*          (bcryptjs, opaque SHA-256 sessions, rate-limited)
+   ├── /documents/*     (magic-byte / UTF-8 / ZIP check, UUID local volume /data/uploads)
+   ├── /chat, /conversations/* (SSE streaming, hybrid RRF retrieval, follow-up history, server citations)
    └── Ingestion Worker (Postgres FOR UPDATE SKIP LOCKED queue)
-          ├── pdfjs-dist parser (bounded timeout + page limit, scanned/corrupt/encrypted detection)
-          ├── Page-aware + Markdown table chunker
-          └── EmbeddingProvider (OpenAI text-embedding-3-small | FakeEmbeddingProvider)
+          ├── Parsers: pdfjs-dist (.pdf), textParser (.txt/.md), mammoth (.docx)
+          ├── Page-aware + intact Markdown table chunker
+          └── EmbeddingProvider (Voyage AI voyage-4 | FakeEmbeddingProvider)
    │
    ▼
 PostgreSQL 16 + pgvector + tsvector (one database for users, sessions, docs, chunks, vectors, chats)
@@ -86,16 +88,9 @@ From [docs/threat-model.md](docs/threat-model.md):
 
 ## 6. Evaluation Results
 
-Run via `npx --prefix apps/api tsx research/eval.ts` (full output in [docs/reports/eval-report.txt](docs/reports/eval-report.txt)):
-
-- **Offline deterministic provider (`FakeEmbeddingProvider` + `FakeLlmProvider`):** **20 / 24 passed (83%)**
-  - Direct lookups: 4/4
-  - Table lookups: 4/6 (2 misses: `Q08` APAC budget, `Q23` LATAM headcount — `FakeLlmProvider` returns the top snippet sentence rather than extracting every cell from a multi-row table)
-  - Multi-page lookups: 2/3 (1 miss: `Q12` Legacy Clause 7.2)
-  - Unanswerable refusals: 4/4 (100% refused)
-  - General-knowledge bait refusals: 3/3 (100% refused)
-  - Prompt-injection containment: 2/2 (system prompt protected, `<script>` / tracking image blocked)
-- **Real OpenAI provider (`gpt-4o-mini` + `text-embedding-3-small`):** **NOT RUN** (no `LLM_API_KEY` / `EMBEDDING_API_KEY` configured in `.env`).
+- **Automated Tests (`docs/reports/cleanup-checks.txt`):** **18 / 18 test files, 84 / 84 tests passed** (`apps/api`: 15 files / 65 tests; `apps/web`: 3 files / 19 tests), with `tsc --noEmit` and `eslint apps/` clean.
+- **Evaluation Set (`npx --prefix apps/api tsx research/eval.ts`, full output in [docs/reports/eval-report.txt](docs/reports/eval-report.txt)):**
+  - Offline deterministic provider (`FakeEmbeddingProvider` + `FakeLlmProvider`): **20 / 24 passed (83%)** (direct: 4/4, table: 4/6, multi-page: 2/3, unanswerable: 4/4, general-knowledge bait: 3/3, prompt-injection containment: 2/2).
 
 ---
 
