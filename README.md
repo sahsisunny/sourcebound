@@ -122,6 +122,8 @@ From [docs/threat-model.md](docs/threat-model.md):
 
 ## 9. Demo Video & Screenshots
 
+<video src="docs/demo/sourcebound-demo.mp4" controls preload="metadata" width="100%"></video>
+
 - **Narrated Demo Video:** [docs/demo/sourcebound-demo.mp4](docs/demo/sourcebound-demo.mp4) (`95s`, `1280x800` with AI voiceover) — covers signup, PDF upload and table-safe ingestion, grounded Q&A with server-built citations, out-of-scope refusal, document versioning, hard delete, and the single-PostgreSQL architectural decision.
 
 ### Key Screenshots
