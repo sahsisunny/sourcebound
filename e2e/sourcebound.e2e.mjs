@@ -71,7 +71,7 @@ async function main() {
   await page.waitForURL(`${WEB_URL}/`);
 
   // 2. Empty library (light)
-  await page.getByText('No documents yet. Upload a PDF above to get started.').waitFor();
+  await page.getByText('No documents yet. Upload a PDF, TXT, Markdown, or DOCX file above to get started.').waitFor();
   severeViolations += await runAxeAudit(page, 'empty-library-light', auditLog);
   await shot(page, '03-empty-library-light.png');
 
@@ -169,7 +169,7 @@ async function main() {
   await page2.fill('input[type="password"]', password);
   await page2.click('button[type="submit"]');
   await page2.waitForURL(`${WEB_URL}/`);
-  await page2.getByText('No documents yet. Upload a PDF above to get started.').waitFor();
+  await page2.getByText('No documents yet. Upload a PDF, TXT, Markdown, or DOCX file above to get started.').waitFor();
   await shot(page2, '15-second-account-empty-library.png');
 
   await ctx2.close();

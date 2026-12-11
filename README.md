@@ -2,6 +2,8 @@
 
 A multi-user, privacy-first **"chat with your documents"** web application. Users sign up, upload PDF, plain text, Markdown, and DOCX documents (including table-heavy multi-page PDFs), and ask questions in plain language. Answers are grounded strictly in the user's active documents with server-built citations, or refused when evidence is insufficient.
 
+> **Quick navigation:** [Demo Video](docs/demo/sourcebound-demo.mp4) · [Screenshots](#9-demo-video--screenshots) · [Architecture](docs/architecture.md) · [ADRs](docs/decisions.md) · [Requirements](docs/requirements.md) · [AI Log](AI-LOG.md)
+
 ---
 
 ## 1. Quick Start (One Command)
@@ -115,4 +117,27 @@ From [docs/threat-model.md](docs/threat-model.md):
 - Scanned image-only PDFs are rejected with a clear message (no OCR).
 - Complex borderless or merged-cell tables may not align cleanly under coordinate clustering.
 - Deleting a document hard-deletes chat turns that cited it rather than redacting citations in place.
+
+---
+
+## 9. Demo Video & Screenshots
+
+- **Narrated Demo Video:** [docs/demo/sourcebound-demo.mp4](docs/demo/sourcebound-demo.mp4) (`95s`, `1280x800` with AI voiceover) — covers signup, PDF upload and table-safe ingestion, grounded Q&A with server-built citations, out-of-scope refusal, document versioning, hard delete, and the single-PostgreSQL architectural decision.
+
+### Key Screenshots
+
+**Cited Answer & Source Snippet Panel (Light & Dark)**
+
+![Cited answer and citation panel in light mode](docs/screenshots/ui-v2/05-cited-answer-and-panel-light.png)
+![Cited answer and citation panel in dark mode](docs/screenshots/ui-v2/06-cited-answer-and-panel-dark.png)
+
+### All Screenshots (`docs/screenshots/ui-v2/`)
+
+| Flow | Screenshot |
+| --- | --- |
+| Landing & Auth | [00-landing-light.png](docs/screenshots/ui-v2/00-landing-light.png), [01-login-light.png](docs/screenshots/ui-v2/01-login-light.png), [02-signup-light.png](docs/screenshots/ui-v2/02-signup-light.png) |
+| Library & Ingestion | [03-empty-library-light.png](docs/screenshots/ui-v2/03-empty-library-light.png), [04-document-ready-light.png](docs/screenshots/ui-v2/04-document-ready-light.png), [10-failed-upload-light.png](docs/screenshots/ui-v2/10-failed-upload-light.png) |
+| Cited Chat & Refusal | [05-cited-answer-and-panel-light.png](docs/screenshots/ui-v2/05-cited-answer-and-panel-light.png), [06-cited-answer-and-panel-dark.png](docs/screenshots/ui-v2/06-cited-answer-and-panel-dark.png), [07-not-found-refusal-dark.png](docs/screenshots/ui-v2/07-not-found-refusal-dark.png) |
+| Versioning & Hard Delete | [08-replace-version-prompt-light.png](docs/screenshots/ui-v2/08-replace-version-prompt-light.png), [09-updating-state-light.png](docs/screenshots/ui-v2/09-updating-state-light.png), [11-delete-confirmation-light.png](docs/screenshots/ui-v2/11-delete-confirmation-light.png) |
+| Mobile (`390px`) & Isolation | [12-mobile-390-chat.png](docs/screenshots/ui-v2/12-mobile-390-chat.png), [13-mobile-390-citation-sheet.png](docs/screenshots/ui-v2/13-mobile-390-citation-sheet.png), [14-mobile-390-library-drawer.png](docs/screenshots/ui-v2/14-mobile-390-library-drawer.png), [15-second-account-empty-library.png](docs/screenshots/ui-v2/15-second-account-empty-library.png) |
 
